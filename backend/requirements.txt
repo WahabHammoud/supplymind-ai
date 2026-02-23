@@ -1,0 +1,45 @@
+# SupplyMind AI Backend Requirements
+# Core Django Framework
+Django==4.2.7
+djangorestframework==3.14.0
+djangorestframework-simplejwt==5.3.0
+django-cors-headers==4.3.1
+django-environ==0.11.2
+django-celery-beat==2.5.0
+django-redis==5.4.0
+django-extensions==3.2.3
+
+# Database & Supabase
+psycopg2-binary
+
+# Authentication & Security
+PyJWT==2.8.0
+cryptography==41.0.7
+bcrypt==4.0.1
+passlib==1.7.4
+django-oauth-toolkit==1.7.1
+
+# API Documentation
+drf-spectacular==0.26.5
+
+# Task Queue & Background Jobs
+celery==5.3.4
+redis==5.0.1
+
+# HTTP Clients & Async
+requests==2.31.0
+
+# Utilities
+python-dotenv==1.0.0
+pillow==10.1.0
+python-dateutil==2.8.2
+pydantic==2.5.0
+
+# Environment specific
+whitenoise==6.6.0
+dj-database-url==2.1.0
+
+# Machine Learning & AI
+scikit-learn==1.8.0
+pandas==2.3.3
+numpy==1.24.4
