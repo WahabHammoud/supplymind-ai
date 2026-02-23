@@ -9,8 +9,11 @@ django-celery-beat==2.5.0
 django-redis==5.4.0
 django-extensions==3.2.3
 
-# Database & Supabase
-psycopg2-binary
+# Database
+# SQLite (default) / MongoDB (production)
+psycopg2-binary  # PostgreSQL backup
+djongo          # MongoDB connector
+pymongo         # MongoDB Python driver
 
 # Authentication & Security
 PyJWT==2.8.0
