@@ -1,341 +1,355 @@
-from rest_framework import viewsets, status, filters
+from datetime import datetime, timedelta
+
+from bson import ObjectId
+from pymongo import ReturnDocument
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
-from django_filters.rest_framework import DjangoFilterBackend
-from django.db.models import Q, Count, Sum, Avg
-from django.utils import timezone
-from datetime import datetime, timedelta
-from shared.models import PurchaseOrder, SalesOrder
+
+from api.mongo import get_db
 from .serializers import (
-    PurchaseOrderSerializer,
-    SalesOrderSerializer,
     PurchaseOrderCreateSerializer,
+    PurchaseOrderSerializer,
     SalesOrderCreateSerializer,
-    OrderAnalyticsSerializer
+    SalesOrderSerializer,
 )
-from .filters import PurchaseOrderFilter, SalesOrderFilter
 
 
-class PurchaseOrderViewSet(viewsets.ModelViewSet):
-    """ViewSet for managing Purchase Orders with full CRUD operations."""
-    queryset = PurchaseOrder.objects.all()
-    serializer_class = PurchaseOrderSerializer
-    permission_classes = [IsAuthenticated]
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_class = PurchaseOrderFilter
-    search_fields = ['order_number', 'supplier__name', 'description']
-    ordering_fields = ['created_at', 'order_date', 'delivery_date', 'total_amount']
-    ordering = ['-created_at']
+def _db():
+    return get_db()
 
-    def get_serializer_class(self):
-        """Use different serializers for create/update vs. read operations."""
-        if self.action in ['create', 'update', 'partial_update']:
-            return PurchaseOrderCreateSerializer
-        return PurchaseOrderSerializer
 
-    def get_queryset(self):
-        """Filter queryset based on user permissions and query parameters."""
-        queryset = super().get_queryset()
-        
-        # Filter by status if provided
-        status_filter = self.request.query_params.get('status')
+def _now():
+    return datetime.utcnow().isoformat()
+
+
+def _to_object_id(value):
+    try:
+        return ObjectId(str(value))
+    except Exception:
+        return None
+
+
+def _serialize(doc):
+    if not doc:
+        return None
+    out = dict(doc)
+    out["id"] = str(out.pop("_id"))
+    return out
+
+
+def _parse_iso_date(value):
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).date()
+    except Exception:
+        return None
+
+
+def _amount(value):
+    try:
+        return float(value or 0)
+    except Exception:
+        return 0.0
+
+
+def _monthly_date_filter(docs):
+    today = datetime.utcnow().date()
+    return [d for d in docs if (_parse_iso_date(d.get("order_date")) and _parse_iso_date(d.get("order_date")).month == today.month and _parse_iso_date(d.get("order_date")).year == today.year)]
+
+
+class BaseOrderViewSet(viewsets.ViewSet):
+    collection_name = ""
+    search_fields = []
+
+    def _collection(self):
+        db = _db()
+        if db is None:
+            return None
+        return db[self.collection_name]
+
+    def _query(self, request):
+        query = {}
+        status_filter = request.query_params.get("status")
         if status_filter:
-            queryset = queryset.filter(status=status_filter)
-        
-        # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
-        if start_date:
-            queryset = queryset.filter(order_date__gte=start_date)
-        if end_date:
-            queryset = queryset.filter(order_date__lte=end_date)
-        
-        # Filter by supplier
-        supplier_id = self.request.query_params.get('supplier_id')
-        if supplier_id:
-            queryset = queryset.filter(supplier_id=supplier_id)
-            
-        return queryset.select_related('supplier').prefetch_related('items')
+            query["status"] = status_filter
+        start_date = request.query_params.get("start_date")
+        end_date = request.query_params.get("end_date")
+        if start_date or end_date:
+            date_q = {}
+            if start_date:
+                date_q["$gte"] = start_date
+            if end_date:
+                date_q["$lte"] = end_date
+            query["order_date"] = date_q
+        search = request.query_params.get("search")
+        if search and self.search_fields:
+            query["$or"] = [{field: {"$regex": search, "$options": "i"}} for field in self.search_fields]
+        return query
 
-    @action(detail=True, methods=['post'])
+    def list(self, request):
+        collection = self._collection()
+        if collection is None:
+            return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        docs = [_serialize(d) for d in collection.find(self._query(request)).sort("created_at", -1)]
+        return Response(docs)
+
+    def retrieve(self, request, pk=None):
+        collection = self._collection()
+        if collection is None:
+            return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        doc_id = _to_object_id(pk)
+        if doc_id is None:
+            return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
+        doc = collection.find_one({"_id": doc_id})
+        if not doc:
+            return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+        return Response(_serialize(doc))
+
+    def create(self, request):
+        collection = self._collection()
+        if collection is None:
+            return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        serializer = self.get_create_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        data["status"] = data.get("status", "pending")
+        data["created_at"] = _now()
+        data["updated_at"] = data["created_at"]
+        data["items"] = data.get("items", [])
+        if "order_number" not in data or not data["order_number"]:
+            data["order_number"] = self._generate_order_number()
+        result = collection.insert_one(data)
+        return Response(_serialize(collection.find_one({"_id": result.inserted_id})), status=status.HTTP_201_CREATED)
+
+    def update(self, request, pk=None):
+        return self._update_common(request, pk, partial=False)
+
+    def partial_update(self, request, pk=None):
+        return self._update_common(request, pk, partial=True)
+
+    def _update_common(self, request, pk, partial):
+        collection = self._collection()
+        if collection is None:
+            return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        doc_id = _to_object_id(pk)
+        if doc_id is None:
+            return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = self.get_create_serializer(data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        changes = dict(serializer.validated_data)
+        changes["updated_at"] = _now()
+        updated = collection.find_one_and_update(
+            {"_id": doc_id},
+            {"$set": changes},
+            return_document=ReturnDocument.AFTER,
+        )
+        if not updated:
+            return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+        return Response(_serialize(updated))
+
+    def destroy(self, request, pk=None):
+        collection = self._collection()
+        if collection is None:
+            return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        doc_id = _to_object_id(pk)
+        if doc_id is None:
+            return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
+        result = collection.delete_one({"_id": doc_id})
+        if result.deleted_count == 0:
+            return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def _generate_order_number(self):
+        prefix = self.collection_name[:2].upper()
+        return f"{prefix}-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}"
+
+    def get_create_serializer(self, *args, **kwargs):
+        raise NotImplementedError
+
+
+class PurchaseOrderViewSet(BaseOrderViewSet):
+    collection_name = "purchase_orders"
+    search_fields = ["order_number", "supplier_name", "description", "notes"]
+
+    def get_create_serializer(self, *args, **kwargs):
+        return PurchaseOrderCreateSerializer(*args, **kwargs)
+
+    @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
-        """Approve a purchase order."""
-        order = self.get_object()
-        if order.status != 'pending':
-            return Response(
-                {'error': 'Only pending orders can be approved'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        order.status = 'approved'
-        order.approved_by = request.user
-        order.approved_at = timezone.now()
-        order.save()
-        
-        return Response(
-            {'message': 'Purchase order approved successfully'},
-            status=status.HTTP_200_OK
-        )
+        return self._set_status(pk, "pending", "approved", "approved_at")
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
-        """Cancel a purchase order."""
-        order = self.get_object()
-        if order.status in ['delivered', 'cancelled']:
-            return Response(
-                {'error': 'Cannot cancel delivered or already cancelled orders'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        order.status = 'cancelled'
-        order.cancelled_at = timezone.now()
-        order.save()
-        
-        return Response(
-            {'message': 'Purchase order cancelled successfully'},
-            status=status.HTTP_200_OK
-        )
+        return self._set_status(pk, None, "cancelled", "cancelled_at", disallow=["delivered", "cancelled"])
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def mark_delivered(self, request, pk=None):
-        """Mark a purchase order as delivered."""
-        order = self.get_object()
-        if order.status != 'approved':
-            return Response(
-                {'error': 'Only approved orders can be marked as delivered'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        order.status = 'delivered'
-        order.delivered_at = timezone.now()
-        order.save()
-        
+        return self._set_status(pk, "approved", "delivered", "delivered_at")
+
+    def _set_status(self, pk, required_status, new_status, timestamp_field, disallow=None):
+        collection = self._collection()
+        if collection is None:
+            return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        doc_id = _to_object_id(pk)
+        if doc_id is None:
+            return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
+        order = collection.find_one({"_id": doc_id})
+        if not order:
+            return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+        current = order.get("status")
+        if disallow and current in disallow:
+            return Response({"error": "Invalid status transition"}, status=status.HTTP_400_BAD_REQUEST)
+        if required_status and current != required_status:
+            return Response({"error": "Invalid status transition"}, status=status.HTTP_400_BAD_REQUEST)
+        updated = collection.find_one_and_update(
+            {"_id": doc_id},
+            {"$set": {"status": new_status, timestamp_field: _now(), "updated_at": _now()}},
+            return_document=ReturnDocument.AFTER,
+        )
+        return Response(_serialize(updated))
+
+    @action(detail=False, methods=["get"])
+    def analytics(self, request):
+        collection = self._collection()
+        if collection is None:
+            return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        docs = list(collection.find(self._query(request)))
+        total_orders = len(docs)
+        pending_orders = sum(1 for d in docs if d.get("status") == "pending")
+        approved_orders = sum(1 for d in docs if d.get("status") == "approved")
+        delivered_orders = sum(1 for d in docs if d.get("status") == "delivered")
+        cancelled_orders = sum(1 for d in docs if d.get("status") == "cancelled")
+        total_value = sum(_amount(d.get("total_amount")) for d in docs)
+        avg_order_value = (total_value / total_orders) if total_orders else 0
+        month_docs = _monthly_date_filter(docs)
+        monthly_value = sum(_amount(d.get("total_amount")) for d in month_docs)
         return Response(
-            {'message': 'Purchase order marked as delivered'},
-            status=status.HTTP_200_OK
+            {
+                "total_orders": total_orders,
+                "pending_orders": pending_orders,
+                "approved_orders": approved_orders,
+                "delivered_orders": delivered_orders,
+                "cancelled_orders": cancelled_orders,
+                "total_value": round(total_value, 2),
+                "average_order_value": round(avg_order_value, 2),
+                "monthly_value": round(monthly_value, 2),
+                "monthly_orders": len(month_docs),
+            }
         )
 
-    @action(detail=False, methods=['get'])
-    def analytics(self, request):
-        """Get purchase order analytics."""
-        queryset = self.get_queryset()
-        
-        # Basic counts
-        total_orders = queryset.count()
-        pending_orders = queryset.filter(status='pending').count()
-        approved_orders = queryset.filter(status='approved').count()
-        delivered_orders = queryset.filter(status='delivered').count()
-        cancelled_orders = queryset.filter(status='cancelled').count()
-        
-        # Financial analytics
-        total_value = queryset.aggregate(total=Sum('total_amount'))['total'] or 0
-        avg_order_value = queryset.aggregate(avg=Avg('total_amount'))['avg'] or 0
-        
-        # Time-based analytics
-        today = timezone.now().date()
-        this_month = queryset.filter(order_date__month=today.month, order_date__year=today.year)
-        monthly_value = this_month.aggregate(total=Sum('total_amount'))['total'] or 0
-        
-        analytics_data = {
-            'total_orders': total_orders,
-            'pending_orders': pending_orders,
-            'approved_orders': approved_orders,
-            'delivered_orders': delivered_orders,
-            'cancelled_orders': cancelled_orders,
-            'total_value': total_value,
-            'average_order_value': avg_order_value,
-            'monthly_value': monthly_value,
-            'monthly_orders': this_month.count()
-        }
-        
-        return Response(analytics_data, status=status.HTTP_200_OK)
 
+class SalesOrderViewSet(BaseOrderViewSet):
+    collection_name = "sales_orders"
+    search_fields = ["order_number", "customer_name", "description", "notes"]
 
-class SalesOrderViewSet(viewsets.ModelViewSet):
-    """ViewSet for managing Sales Orders with full CRUD operations."""
-    queryset = SalesOrder.objects.all()
-    serializer_class = SalesOrderSerializer
-    permission_classes = [IsAuthenticated]
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_class = SalesOrderFilter
-    search_fields = ['order_number', 'customer__name', 'description']
-    ordering_fields = ['created_at', 'order_date', 'delivery_date', 'total_amount']
-    ordering = ['-created_at']
+    def get_create_serializer(self, *args, **kwargs):
+        return SalesOrderCreateSerializer(*args, **kwargs)
 
-    def get_serializer_class(self):
-        """Use different serializers for create/update vs. read operations."""
-        if self.action in ['create', 'update', 'partial_update']:
-            return SalesOrderCreateSerializer
-        return SalesOrderSerializer
-
-    def get_queryset(self):
-        """Filter queryset based on user permissions and query parameters."""
-        queryset = super().get_queryset()
-        
-        # Filter by status if provided
-        status_filter = self.request.query_params.get('status')
-        if status_filter:
-            queryset = queryset.filter(status=status_filter)
-        
-        # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
-        if start_date:
-            queryset = queryset.filter(order_date__gte=start_date)
-        if end_date:
-            queryset = queryset.filter(order_date__lte=end_date)
-        
-        # Filter by customer
-        customer_id = self.request.query_params.get('customer_id')
-        if customer_id:
-            queryset = queryset.filter(customer_id=customer_id)
-            
-        return queryset.select_related('customer').prefetch_related('items')
-
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def confirm(self, request, pk=None):
-        """Confirm a sales order."""
-        order = self.get_object()
-        if order.status != 'pending':
-            return Response(
-                {'error': 'Only pending orders can be confirmed'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        order.status = 'confirmed'
-        order.confirmed_by = request.user
-        order.confirmed_at = timezone.now()
-        order.save()
-        
-        return Response(
-            {'message': 'Sales order confirmed successfully'},
-            status=status.HTTP_200_OK
-        )
+        return self._set_status(pk, "pending", "confirmed", "confirmed_at")
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def ship(self, request, pk=None):
-        """Mark a sales order as shipped."""
-        order = self.get_object()
-        if order.status != 'confirmed':
-            return Response(
-                {'error': 'Only confirmed orders can be shipped'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        order.status = 'shipped'
-        order.shipped_at = timezone.now()
-        order.save()
-        
-        return Response(
-            {'message': 'Sales order marked as shipped'},
-            status=status.HTTP_200_OK
-        )
+        return self._set_status(pk, "confirmed", "shipped", "shipped_at")
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def deliver(self, request, pk=None):
-        """Mark a sales order as delivered."""
-        order = self.get_object()
-        if order.status != 'shipped':
-            return Response(
-                {'error': 'Only shipped orders can be marked as delivered'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        order.status = 'delivered'
-        order.delivered_at = timezone.now()
-        order.save()
-        
-        return Response(
-            {'message': 'Sales order marked as delivered'},
-            status=status.HTTP_200_OK
-        )
+        return self._set_status(pk, "shipped", "delivered", "delivered_at")
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
-        """Cancel a sales order."""
-        order = self.get_object()
-        if order.status in ['delivered', 'cancelled']:
-            return Response(
-                {'error': 'Cannot cancel delivered or already cancelled orders'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        order.status = 'cancelled'
-        order.cancelled_at = timezone.now()
-        order.save()
-        
-        return Response(
-            {'message': 'Sales order cancelled successfully'},
-            status=status.HTTP_200_OK
-        )
+        return self._set_status(pk, None, "cancelled", "cancelled_at", disallow=["delivered", "cancelled"])
 
-    @action(detail=False, methods=['get'])
+    def _set_status(self, pk, required_status, new_status, timestamp_field, disallow=None):
+        collection = self._collection()
+        if collection is None:
+            return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        doc_id = _to_object_id(pk)
+        if doc_id is None:
+            return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
+        order = collection.find_one({"_id": doc_id})
+        if not order:
+            return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+        current = order.get("status")
+        if disallow and current in disallow:
+            return Response({"error": "Invalid status transition"}, status=status.HTTP_400_BAD_REQUEST)
+        if required_status and current != required_status:
+            return Response({"error": "Invalid status transition"}, status=status.HTTP_400_BAD_REQUEST)
+        updated = collection.find_one_and_update(
+            {"_id": doc_id},
+            {"$set": {"status": new_status, timestamp_field: _now(), "updated_at": _now()}},
+            return_document=ReturnDocument.AFTER,
+        )
+        return Response(_serialize(updated))
+
+    @action(detail=False, methods=["get"])
     def analytics(self, request):
-        """Get sales order analytics."""
-        queryset = self.get_queryset()
-        
-        # Basic counts
-        total_orders = queryset.count()
-        pending_orders = queryset.filter(status='pending').count()
-        confirmed_orders = queryset.filter(status='confirmed').count()
-        shipped_orders = queryset.filter(status='shipped').count()
-        delivered_orders = queryset.filter(status='delivered').count()
-        cancelled_orders = queryset.filter(status='cancelled').count()
-        
-        # Financial analytics
-        total_revenue = queryset.aggregate(total=Sum('total_amount'))['total'] or 0
-        avg_order_value = queryset.aggregate(avg=Avg('total_amount'))['avg'] or 0
-        
-        # Time-based analytics
-        today = timezone.now().date()
-        this_month = queryset.filter(order_date__month=today.month, order_date__year=today.year)
-        monthly_revenue = this_month.aggregate(total=Sum('total_amount'))['total'] or 0
-        
-        analytics_data = {
-            'total_orders': total_orders,
-            'pending_orders': pending_orders,
-            'confirmed_orders': confirmed_orders,
-            'shipped_orders': shipped_orders,
-            'delivered_orders': delivered_orders,
-            'cancelled_orders': cancelled_orders,
-            'total_revenue': total_revenue,
-            'average_order_value': avg_order_value,
-            'monthly_revenue': monthly_revenue,
-            'monthly_orders': this_month.count()
-        }
-        
-        return Response(analytics_data, status=status.HTTP_200_OK)
-
-    @action(detail=False, methods=['get'])
-    def revenue_trends(self, request):
-        """Get revenue trends over time."""
-        days = int(request.query_params.get('days', 30))
-        end_date = timezone.now().date()
-        start_date = end_date - timedelta(days=days)
-        
-        queryset = self.get_queryset().filter(
-            order_date__range=[start_date, end_date],
-            status__in=['confirmed', 'shipped', 'delivered']
+        collection = self._collection()
+        if collection is None:
+            return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        docs = list(collection.find(self._query(request)))
+        total_orders = len(docs)
+        pending_orders = sum(1 for d in docs if d.get("status") == "pending")
+        confirmed_orders = sum(1 for d in docs if d.get("status") == "confirmed")
+        shipped_orders = sum(1 for d in docs if d.get("status") == "shipped")
+        delivered_orders = sum(1 for d in docs if d.get("status") == "delivered")
+        cancelled_orders = sum(1 for d in docs if d.get("status") == "cancelled")
+        total_revenue = sum(_amount(d.get("total_amount")) for d in docs)
+        avg_order_value = (total_revenue / total_orders) if total_orders else 0
+        month_docs = _monthly_date_filter(docs)
+        monthly_revenue = sum(_amount(d.get("total_amount")) for d in month_docs)
+        return Response(
+            {
+                "total_orders": total_orders,
+                "pending_orders": pending_orders,
+                "confirmed_orders": confirmed_orders,
+                "shipped_orders": shipped_orders,
+                "delivered_orders": delivered_orders,
+                "cancelled_orders": cancelled_orders,
+                "total_revenue": round(total_revenue, 2),
+                "average_order_value": round(avg_order_value, 2),
+                "monthly_revenue": round(monthly_revenue, 2),
+                "monthly_orders": len(month_docs),
+            }
         )
-        
-        # Group by date and calculate daily revenue
-        daily_revenue = []
-        current_date = start_date
-        
-        while current_date <= end_date:
-            day_orders = queryset.filter(order_date=current_date)
-            day_revenue = day_orders.aggregate(total=Sum('total_amount'))['total'] or 0
-            daily_revenue.append({
-                'date': current_date.isoformat(),
-                'revenue': day_revenue,
-                'orders': day_orders.count()
-            })
-            current_date += timedelta(days=1)
-        
-        return Response({
-            'period_days': days,
-            'start_date': start_date.isoformat(),
-            'end_date': end_date.isoformat(),
-            'daily_data': daily_revenue
-        }, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=["get"])
+    def revenue_trends(self, request):
+        collection = self._collection()
+        if collection is None:
+            return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        days = int(request.query_params.get("days", 30))
+        end_date = datetime.utcnow().date()
+        start_date = end_date - timedelta(days=days)
+        docs = list(
+            collection.find(
+                {
+                    "status": {"$in": ["confirmed", "shipped", "delivered"]},
+                    "order_date": {"$gte": start_date.isoformat(), "$lte": end_date.isoformat()},
+                }
+            )
+        )
+        daily_data = []
+        current = start_date
+        while current <= end_date:
+            day_iso = current.isoformat()
+            day_orders = [d for d in docs if d.get("order_date") == day_iso]
+            daily_data.append(
+                {
+                    "date": day_iso,
+                    "revenue": round(sum(_amount(d.get("total_amount")) for d in day_orders), 2),
+                    "orders": len(day_orders),
+                }
+            )
+            current += timedelta(days=1)
+        return Response(
+            {
+                "period_days": days,
+                "start_date": start_date.isoformat(),
+                "end_date": end_date.isoformat(),
+                "daily_data": daily_data,
+            }
+        )

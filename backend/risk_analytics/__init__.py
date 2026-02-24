@@ -3,5 +3,3 @@
 
 __version__ = "1.0.0"
 __author__ = "SupplyMind AI Team"
-
-default_app_config = 'risk_analytics.apps.RiskAnalyticsConfig'

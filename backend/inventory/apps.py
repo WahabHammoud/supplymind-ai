@@ -37,7 +37,7 @@ class InventoryConfig(AppConfig):
         """
         required_packages = [
             'rest_framework',
-            'django_filters',
+            'pymongo',
         ]
         
         missing_packages = []
