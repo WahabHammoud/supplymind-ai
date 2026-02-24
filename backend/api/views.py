@@ -10,7 +10,7 @@ import os
 sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'ai_services'))
 from forecasting import SupplyChainForecaster, generate_mock_historical_data
 from risk_scoring import SupplyChainRiskScorer, generate_mock_supplier_data
-from ai_copilot import SupplyChainAICopilot, initialize_knowledge_base
+from ai_services.ai_copilot import SupplyChainAICopilot, initialize_knowledge_base
 
 @api_view(['GET'])
 @permission_classes([AllowAny])

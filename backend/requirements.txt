@@ -13,6 +13,7 @@ django-extensions==3.2.3
 # SQLite (default) / MongoDB (production)
 psycopg2-binary  # PostgreSQL backup
 djongo          # MongoDB connector
+sqlparse==0.4.4 # Required for djongo stability
 pymongo         # MongoDB Python driver
 
 # Authentication & Security
@@ -43,6 +44,6 @@ whitenoise==6.6.0
 dj-database-url==2.1.0
 
 # Machine Learning & AI
-scikit-learn==1.8.0
-pandas==2.3.3
-numpy==1.24.4
+scikit-learn>=1.3.0
+pandas>=2.1.1
+numpy>=1.26.0
