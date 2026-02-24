@@ -66,7 +66,7 @@ def api_health(request):
     return JsonResponse({
         'status': 'healthy',
         'service': 'inventory-api',
-        'database': 'supabase',
+        'database': 'mongodb',
         'version': '1.0.0'
     })
 

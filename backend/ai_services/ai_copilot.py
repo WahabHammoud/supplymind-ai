@@ -2,7 +2,6 @@ import json
 import re
 from datetime import datetime
 from typing import List, Dict, Any
-import openai
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 import numpy as np

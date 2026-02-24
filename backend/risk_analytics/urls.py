@@ -1,32 +1,29 @@
-from django.urls import path, include
+from django.urls import include, path
 from rest_framework.routers import DefaultRouter
-from . import views
 
-# Create a router and register our viewsets with it
+from .views import (
+    AnalyticsViewSet,
+    AnomalyDetectionViewSet,
+    RiskEventViewSet,
+    RiskMitigationViewSet,
+    SupplierKPIViewSet,
+)
+
 router = DefaultRouter()
-router.register(r'risk-events', views.RiskEventViewSet, basename='riskevent')
-router.register(r'risk-scores', views.RiskScoreViewSet, basename='riskscore')
-router.register(r'anomalies', views.AnomalyViewSet, basename='anomaly')
-router.register(r'supplier-kpis', views.SupplierKPIViewSet, basename='supplierkpi')
+router.register(r"risk-events", RiskEventViewSet, basename="riskevent")
+router.register(r"supplier-kpis", SupplierKPIViewSet, basename="supplierkpi")
+router.register(r"anomalies", AnomalyDetectionViewSet, basename="anomaly")
+router.register(r"mitigations", RiskMitigationViewSet, basename="riskmitigation")
 
-# The API URLs are now determined automatically by the router
 urlpatterns = [
-    # API root
-    path('api/v1/', include(router.urls)),
-    
-    # Custom endpoints for risk analytics
-    path('api/v1/risk-events/<int:pk>/score/', views.RiskEventViewSet.as_view({'post': 'calculate_score'}), name='riskevent-calculate-score'),
-    path('api/v1/suppliers/<int:supplier_id>/risk-summary/', views.SupplierRiskSummaryView.as_view(), name='supplier-risk-summary'),
-    path('api/v1/analytics/risk-trends/', views.RiskTrendsAnalyticsView.as_view(), name='risk-trends'),
-    path('api/v1/analytics/anomaly-trends/', views.AnomalyTrendsAnalyticsView.as_view(), name='anomaly-trends'),
-    path('api/v1/analytics/kpi-trends/', views.KPITrendsAnalyticsView.as_view(), name='kpi-trends'),
-    path('api/v1/analytics/dashboard/', views.DashboardAnalyticsView.as_view(), name='dashboard-analytics'),
-    
-    # Bulk operations
-    path('api/v1/risk-events/bulk-create/', views.BulkRiskEventCreateView.as_view(), name='bulk-risk-events'),
-    path('api/v1/risk-scores/bulk-update/', views.BulkRiskScoreUpdateView.as_view(), name='bulk-risk-scores'),
-    
-    # Anomaly detection endpoints
-    path('api/v1/anomalies/detect/', views.AnomalyDetectionView.as_view(), name='detect-anomalies'),
-    path('api/v1/anomalies/by-supplier/<int:supplier_id>/', views.SupplierAnomalyView.as_view(), name='supplier-anomalies'),
+    path("", include(router.urls)),
+    path("analytics/query/", AnalyticsViewSet.as_view({"post": "query"}), name="analytics-query"),
+    path("analytics/dashboard/", AnalyticsViewSet.as_view({"get": "dashboard"}), name="analytics-dashboard"),
+    path("risk-events/<str:pk>/score/", RiskEventViewSet.as_view({"post": "calculate_score"}), name="risk-event-score"),
+    path("anomalies/detect/", AnomalyDetectionViewSet.as_view({"post": "detect"}), name="anomaly-detect"),
+    path(
+        "anomalies/by-supplier/<str:supplier_id>/",
+        AnomalyDetectionViewSet.as_view({"get": "by_supplier"}),
+        name="anomaly-by-supplier",
+    ),
 ]

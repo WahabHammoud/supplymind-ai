@@ -5,12 +5,33 @@ from rest_framework.permissions import AllowAny
 import json
 import sys
 import os
+from django.utils import timezone
 
 # Add AI services to path
 sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'ai_services'))
 from forecasting import SupplyChainForecaster, generate_mock_historical_data
 from risk_scoring import SupplyChainRiskScorer, generate_mock_supplier_data
 from ai_services.ai_copilot import SupplyChainAICopilot, initialize_knowledge_base
+from .mongo import get_db, mongodb_healthy
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+@csrf_exempt
+def api_root(request):
+    """Root endpoint for quick API discovery."""
+    return JsonResponse({
+        'name': 'SupplyMind AI API',
+        'status': 'online',
+        'base_url': '/',
+        'endpoints': {
+            'health': '/api/health/',
+            'info': '/api/info/',
+            'inventory': '/api/inventory/',
+            'orders': '/api/orders/',
+            'risk_analytics': '/api/risk-analytics/',
+            'copilot': '/api/copilot/',
+        }
+    })
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
@@ -20,7 +41,8 @@ def health_check(request):
     return JsonResponse({
         'status': 'healthy',
         'message': 'SupplyMind AI Backend is running',
-        'version': '1.0.0'
+        'version': '1.0.0',
+        'mongodb_connected': mongodb_healthy(),
     })
 
 @api_view(['GET'])
@@ -45,8 +67,8 @@ def api_info(request):
 @permission_classes([AllowAny])
 @csrf_exempt
 def dashboard_data(request):
-    """Mock dashboard data"""
-    return JsonResponse({
+    """Dashboard data from MongoDB with sensible defaults."""
+    payload = {
         'kpi': {
             'total_inventory': 15420,
             'active_orders': 234,
@@ -62,7 +84,17 @@ def dashboard_data(request):
             'inventory_trend': [12000, 13500, 14200, 15420],
             'order_volume': [180, 195, 210, 234]
         }
-    })
+    }
+
+    db = get_db()
+    if db is not None:
+        existing = db.dashboard_data.find_one({}, {'_id': 0}, sort=[('created_at', -1)])
+        if existing:
+            return JsonResponse(existing)
+        doc = {**payload, 'created_at': timezone.now().isoformat()}
+        db.dashboard_data.insert_one(doc)
+
+    return JsonResponse(payload)
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
@@ -90,11 +122,20 @@ def demand_forecasts(request):
         
         forecasts = forecaster.forecast(current_data, days_ahead=30)
         
-        return JsonResponse({
+        result = {
             'forecasts': forecasts[:10],  # Return first 10 days
             'model_accuracy': training_results['test_accuracy'],
             'feature_importance': training_results['feature_importance']
-        })
+        }
+
+        db = get_db()
+        if db is not None:
+            db.forecast_runs.insert_one({
+                'created_at': timezone.now().isoformat(),
+                'result': result,
+            })
+
+        return JsonResponse(result)
     except Exception as e:
         return JsonResponse({
             'error': str(e),
@@ -161,11 +202,20 @@ def risk_assessment(request):
             historical_data, current_conditions
         )
         
-        return JsonResponse({
+        result = {
             'risks': inventory_risks[:5],  # Return top 5
             'disruption_prediction': disruption_prediction,
             'overall_risk_score': disruption_prediction.get('disruption_probability', 0)
-        })
+        }
+
+        db = get_db()
+        if db is not None:
+            db.risk_assessments.insert_one({
+                'created_at': timezone.now().isoformat(),
+                'result': result,
+            })
+
+        return JsonResponse(result)
     except Exception as e:
         return JsonResponse({
             'error': str(e),
@@ -196,6 +246,14 @@ def copilot_chat(request):
         # Generate response
         response = copilot.generate_response(user_query)
         
+        db = get_db()
+        if db is not None:
+            db.copilot_chats.insert_one({
+                'created_at': timezone.now().isoformat(),
+                'query': user_query,
+                'response': response,
+            })
+
         return JsonResponse(response)
     except Exception as e:
         return JsonResponse({
