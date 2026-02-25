@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { TrendingUp, Package, ShoppingCart, DollarSign, AlertTriangle, Bot, BarChart3, Sun, Moon } from 'lucide-react';
+import { TrendingUp, Package, ShoppingCart, DollarSign, AlertTriangle, Bot, BarChart3 } from 'lucide-react';
 import CopilotChat from '../components/CopilotChat';
-import { api } from '../lib/api';
-import { useTheme } from '../store/themeStore';
+import api, { getDashboardData, getForecasts, getRiskAssessment } from '../services/api';
 
 // Simple reusable chart widgets using SVG for no external deps
 const Sparkline: React.FC<{ points: number[]; color?: string }> = ({ points, color = '#0078D4' }) => {
@@ -72,7 +71,7 @@ const Dashboard: React.FC = () => {
 
   const fetchDashboardData = async () => {
     try {
-      const data = await api.getDashboardData();
+      const data = await getDashboardData();
       setApiData(data);
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
@@ -81,7 +80,7 @@ const Dashboard: React.FC = () => {
 
   const fetchForecasts = async () => {
     try {
-      const data = await api.getForecasts();
+      const data = await getForecasts();
       setForecasts(data.forecasts || []);
     } catch (error) {
       console.error('Error fetching forecasts:', error);
@@ -90,7 +89,7 @@ const Dashboard: React.FC = () => {
 
   const fetchRisks = async () => {
     try {
-      const data = await api.getRiskAssessment();
+      const data = await getRiskAssessment();
       setRisks(data.risks || []);
     } catch (error) {
       console.error('Error fetching risks:', error);
@@ -136,8 +135,6 @@ const Dashboard: React.FC = () => {
     { title: 'Growth', value: '3.1%', change: '+0.4%', icon: <TrendingUp className="w-6 h-6" />, trend: [1,2,1,3,2,3,4,3] },
   ];
 
-  const { resolvedTheme, toggleTheme } = useTheme();
-  
   return (
     <div className="p-6 lg:p-8 space-y-8">
       {/* Header Section */}
@@ -151,17 +148,6 @@ const Dashboard: React.FC = () => {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <button 
-            onClick={toggleTheme}
-            className="btn-ghost p-2.5 rounded-xl"
-            aria-label="Toggle theme"
-          >
-            {resolvedTheme === 'dark' ? (
-              <Sun className="w-5 h-5 text-primary-500" />
-            ) : (
-              <Moon className="w-5 h-5 text-gray-600" />
-            )}
-          </button>
           <button className="btn-primary">
             <Bot className="w-4 h-4 mr-2" />
             AI Assistant
