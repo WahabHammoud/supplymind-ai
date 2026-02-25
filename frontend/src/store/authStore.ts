@@ -1,8 +1,15 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import toast from 'react-hot-toast';
+
+// Define local User type
+interface User {
+  id: string;
+  email: string;
+  user_metadata?: Record<string, any>;
+  app_metadata?: Record<string, any>;
+}
 
 // Auth Store Interface
 interface AuthState {
@@ -15,7 +22,7 @@ interface AuthState {
   setUser: (user: User | null) => void;
   setLoading: (loading: boolean) => void;
   setInitialized: (initialized: boolean) => void;
-  initialize: () => Promise<void>; // ADDED MISSING METHOD
+  initialize: () => Promise<void>;
   signUp: (email: string, password: string, userData?: any) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -45,7 +52,6 @@ export const useAuthStore = create<AuthState>()(
         set({ initialized });
       },
 
-      // ADDED MISSING INITIALIZE METHOD
       initialize: async () => {
         const state = get();
         if (state.initialized) return;
