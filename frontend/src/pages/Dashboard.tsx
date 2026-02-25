@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { TrendingUp, Package, ShoppingCart, DollarSign, AlertTriangle, Bot, BarChart3 } from 'lucide-react';
+import { TrendingUp, Package, ShoppingCart, DollarSign, AlertTriangle, Bot, BarChart3, Upload } from 'lucide-react';
 import CopilotChat from '../components/CopilotChat';
 import api, { getDashboardData, getForecasts, getRiskAssessment } from '../services/api';
 
@@ -148,7 +148,14 @@ const Dashboard: React.FC = () => {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <button className="btn-primary">
+          <a 
+            href="/import" 
+            className="btn-primary flex items-center gap-2 hover:bg-blue-700 transition-colors"
+          >
+            <Upload className="w-4 h-4" />
+            Import Excel
+          </a>
+          <button className="btn-secondary">
             <Bot className="w-4 h-4 mr-2" />
             AI Assistant
           </button>

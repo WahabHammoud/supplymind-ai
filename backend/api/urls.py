@@ -17,6 +17,7 @@ Including another URLconf
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 from . import views
+from . import import_views
 
 urlpatterns = [
     path('', views.api_root, name='api_root'),
@@ -29,6 +30,9 @@ urlpatterns = [
     path('api/forecasts/', views.demand_forecasts, name='demand_forecasts'),
     path('api/risks/', views.risk_assessment, name='risk_assessment'),
     path('api/copilot/', views.copilot_chat, name='copilot_chat'),
+    # Import endpoints
+    path('api/import/excel/', import_views.import_excel_file, name='import_excel_file'),
+    path('api/import/status/', import_views.import_status, name='import_status'),
     path('api/inventory/', include('inventory.urls')),
     path('api/orders/', include('orders.urls')),
     path('api/risk-analytics/', include('risk_analytics.urls')),
