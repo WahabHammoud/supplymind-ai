@@ -38,7 +38,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ className, onIte
   const fetchInventory = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/inventory');
+      const response = await fetch('/api/inventory/inventory/');
       if (!response.ok) throw new Error('Failed to fetch inventory');
       
       const data = await response.json();

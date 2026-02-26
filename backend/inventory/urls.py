@@ -1,5 +1,5 @@
 from django.urls import path, include
-from rest_framework.routers import DefaultRouter
+from rest_framework.routers import SimpleRouter
 from rest_framework.response import Response
 from rest_framework.decorators import api_view
 from django.http import JsonResponse
@@ -11,7 +11,7 @@ from .views import (
 )
 
 # Create a router and register our viewsets with it
-router = DefaultRouter()
+router = SimpleRouter()
 router.register(r'products', ProductViewSet, basename='product')
 router.register(r'categories', ProductCategoryViewSet, basename='productcategory')
 router.register(r'suppliers', SupplierViewSet, basename='supplier')

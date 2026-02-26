@@ -17,29 +17,33 @@ export const healthCheck = async () => {
 
 // Inventory endpoints
 export const getInventory = async () => {
-  const response = await api.get('/api/inventory/');
+  const response = await api.get('/api/inventory/inventory/');
   return response.data;
 };
 
 export const updateInventory = async (id: string, data: any) => {
-  const response = await api.put(`/api/inventory/${id}/`, data);
+  const response = await api.put(`/api/inventory/inventory/${id}/`, data);
   return response.data;
 };
 
 // Orders endpoints
 export const getOrders = async () => {
-  const response = await api.get('/api/orders/');
-  return response.data;
+  const [purchaseOrders, salesOrders] = await Promise.all([
+    api.get('/api/orders/purchase-orders/'),
+    api.get('/api/orders/sales-orders/'),
+  ]);
+  return [...purchaseOrders.data, ...salesOrders.data];
 };
 
 export const createOrder = async (data: any) => {
-  const response = await api.post('/api/orders/', data);
+  const target = data?.type === 'sales' ? '/api/orders/sales-orders/' : '/api/orders/purchase-orders/';
+  const response = await api.post(target, data);
   return response.data;
 };
 
 // Analytics endpoints
 export const getAnalytics = async () => {
-  const response = await api.get('/api/analytics/');
+  const response = await api.get('/api/risk-analytics/analytics/dashboard/');
   return response.data;
 };
 
@@ -57,7 +61,7 @@ export const getForecasts = async () => {
 
 // Risk assessment endpoints
 export const getRiskAssessment = async () => {
-  const response = await api.get('/api/risk-assessment/');
+  const response = await api.get('/api/risks/');
   return response.data;
 };
 
