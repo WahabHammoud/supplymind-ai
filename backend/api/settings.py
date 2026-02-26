@@ -61,6 +61,13 @@ SPECTACULAR_SETTINGS = {
     'DESCRIPTION': 'API documentation for SupplyMind backend services',
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
+    'TAGS': [
+        {'name': 'Core', 'description': 'Health checks, dashboard, and platform info'},
+        {'name': 'AI', 'description': 'AI-powered forecasting, risk assessment, and copilot'},
+        {'name': 'Inventory', 'description': 'Product, warehouse, and stock management'},
+        {'name': 'Orders', 'description': 'Purchase and sales order management'},
+        {'name': 'Risk Analytics', 'description': 'Risk events, supplier KPIs, and anomaly detection'},
+    ],
 }
 
 # JWT settings

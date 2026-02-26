@@ -5,6 +5,7 @@ from pymongo import ReturnDocument
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from drf_spectacular.utils import extend_schema, extend_schema_view
 
 from api.mongo import get_db
 from .serializers import (
@@ -169,6 +170,14 @@ class BaseOrderViewSet(viewsets.ViewSet):
         raise NotImplementedError
 
 
+@extend_schema_view(
+    list=extend_schema(tags=['Orders']),
+    create=extend_schema(tags=['Orders']),
+    retrieve=extend_schema(tags=['Orders']),
+    update=extend_schema(tags=['Orders']),
+    partial_update=extend_schema(tags=['Orders']),
+    destroy=extend_schema(tags=['Orders']),
+)
 class PurchaseOrderViewSet(BaseOrderViewSet):
     collection_name = "purchase_orders"
     search_fields = ["order_number", "supplier_name", "description", "notes"]
@@ -240,6 +249,14 @@ class PurchaseOrderViewSet(BaseOrderViewSet):
         )
 
 
+@extend_schema_view(
+    list=extend_schema(tags=['Orders']),
+    create=extend_schema(tags=['Orders']),
+    retrieve=extend_schema(tags=['Orders']),
+    update=extend_schema(tags=['Orders']),
+    partial_update=extend_schema(tags=['Orders']),
+    destroy=extend_schema(tags=['Orders']),
+)
 class SalesOrderViewSet(BaseOrderViewSet):
     collection_name = "sales_orders"
     search_fields = ["order_number", "customer_name", "description", "notes"]

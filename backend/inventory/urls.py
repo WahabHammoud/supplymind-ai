@@ -1,8 +1,9 @@
 from django.urls import path, include
-from rest_framework.routers import DefaultRouter
+from rest_framework.routers import SimpleRouter
 from rest_framework.response import Response
 from rest_framework.decorators import api_view
 from django.http import JsonResponse
+from drf_spectacular.utils import extend_schema
 
 from .views import (
     ProductViewSet, ProductCategoryViewSet, SupplierViewSet,
@@ -11,7 +12,7 @@ from .views import (
 )
 
 # Create a router and register our viewsets with it
-router = DefaultRouter()
+router = SimpleRouter()
 router.register(r'products', ProductViewSet, basename='product')
 router.register(r'categories', ProductCategoryViewSet, basename='productcategory')
 router.register(r'suppliers', SupplierViewSet, basename='supplier')
@@ -22,6 +23,7 @@ router.register(r'variants', ProductVariantViewSet, basename='productvariant')
 router.register(r'alerts', StockAlertViewSet, basename='stockalert')
 
 
+@extend_schema(tags=['Inventory'])
 @api_view(['GET'])
 def inventory_api_root(request):
     """
@@ -58,6 +60,7 @@ def inventory_api_root(request):
     })
 
 
+@extend_schema(tags=['Inventory'])
 @api_view(['GET'])
 def api_health(request):
     """

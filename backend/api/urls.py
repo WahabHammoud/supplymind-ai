@@ -21,23 +21,39 @@ from . import import_views
 from . import automation_views
 
 urlpatterns = [
-    path('', views.api_root, name='api_root'),
-    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
-    path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
-    path('api/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
+    path('api/', views.api_root, name='api_root'),
     path('api/health/', views.health_check, name='health_check'),
-    path('api/info/', views.api_info, name='api_info'),
-    path('api/dashboard/', views.dashboard_data, name='dashboard_data'),
-    path('api/forecasts/', views.demand_forecasts, name='demand_forecasts'),
-    path('api/risks/', views.risk_assessment, name='risk_assessment'),
-    path('api/copilot/', views.copilot_chat, name='copilot_chat'),
+
+    # Core platform endpoints
+    path('api/core/', include([
+        path('info/', views.api_info, name='api_info'),
+        path('dashboard/', views.dashboard_data, name='dashboard_data'),
+    ])),
+
+    # AI-powered endpoints
+    path('api/ai/', include([
+        path('forecasts/', views.demand_forecasts, name='demand_forecasts'),
+        path('risks/', views.risk_assessment, name='risk_assessment'),
+        path('copilot/', views.copilot_chat, name='copilot_chat'),
+    ])),
+
     # Import endpoints
     path('api/import/excel/', import_views.import_excel_file, name='import_excel_file'),
     path('api/import/status/', import_views.import_status, name='import_status'),
+
     # Automation endpoints
     path('api/automation/import-excel/', automation_views.automated_excel_import, name='automated_excel_import'),
     path('api/automation/status/<str:task_id>/', automation_views.get_automation_status, name='get_automation_status'),
     path('api/automation/tasks/', automation_views.list_automation_tasks, name='list_automation_tasks'),
+
+    # API documentation
+    path('api/docs/', include([
+        path('schema/', SpectacularAPIView.as_view(), name='schema'),
+        path('swagger/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
+        path('redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
+    ])),
+
+    # Domain modules
     path('api/inventory/', include('inventory.urls')),
     path('api/orders/', include('orders.urls')),
     path('api/risk-analytics/', include('risk_analytics.urls')),

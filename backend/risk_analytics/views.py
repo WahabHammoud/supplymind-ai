@@ -5,6 +5,7 @@ from pymongo import ReturnDocument
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from drf_spectacular.utils import extend_schema, extend_schema_view
 
 from api.mongo import get_db
 from .serializers import (
@@ -146,6 +147,14 @@ class BaseMongoViewSet(viewsets.ViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+@extend_schema_view(
+    list=extend_schema(tags=['Risk Analytics']),
+    create=extend_schema(tags=['Risk Analytics']),
+    retrieve=extend_schema(tags=['Risk Analytics']),
+    update=extend_schema(tags=['Risk Analytics']),
+    partial_update=extend_schema(tags=['Risk Analytics']),
+    destroy=extend_schema(tags=['Risk Analytics']),
+)
 class RiskEventViewSet(BaseMongoViewSet):
     collection_name = "risk_events"
     serializer_class = RiskEventSerializer
@@ -210,6 +219,14 @@ class RiskEventViewSet(BaseMongoViewSet):
         return Response(docs)
 
 
+@extend_schema_view(
+    list=extend_schema(tags=['Risk Analytics']),
+    create=extend_schema(tags=['Risk Analytics']),
+    retrieve=extend_schema(tags=['Risk Analytics']),
+    update=extend_schema(tags=['Risk Analytics']),
+    partial_update=extend_schema(tags=['Risk Analytics']),
+    destroy=extend_schema(tags=['Risk Analytics']),
+)
 class SupplierKPIViewSet(BaseMongoViewSet):
     collection_name = "supplier_kpis"
     serializer_class = SupplierKPISerializer
@@ -231,6 +248,14 @@ class SupplierKPIViewSet(BaseMongoViewSet):
         return Response({"items": list(latest.values())})
 
 
+@extend_schema_view(
+    list=extend_schema(tags=['Risk Analytics']),
+    create=extend_schema(tags=['Risk Analytics']),
+    retrieve=extend_schema(tags=['Risk Analytics']),
+    update=extend_schema(tags=['Risk Analytics']),
+    partial_update=extend_schema(tags=['Risk Analytics']),
+    destroy=extend_schema(tags=['Risk Analytics']),
+)
 class AnomalyDetectionViewSet(BaseMongoViewSet):
     collection_name = "anomalies"
     serializer_class = AnomalyDetectionSerializer
@@ -271,12 +296,24 @@ class AnomalyDetectionViewSet(BaseMongoViewSet):
         return Response(docs)
 
 
+@extend_schema_view(
+    list=extend_schema(tags=['Risk Analytics']),
+    create=extend_schema(tags=['Risk Analytics']),
+    retrieve=extend_schema(tags=['Risk Analytics']),
+    update=extend_schema(tags=['Risk Analytics']),
+    partial_update=extend_schema(tags=['Risk Analytics']),
+    destroy=extend_schema(tags=['Risk Analytics']),
+)
 class RiskMitigationViewSet(BaseMongoViewSet):
     collection_name = "risk_mitigations"
     serializer_class = RiskMitigationSerializer
     search_fields = ["title", "description", "status", "risk_event_id", "assigned_to"]
 
 
+@extend_schema_view(
+    query=extend_schema(tags=['Risk Analytics']),
+    dashboard=extend_schema(tags=['Risk Analytics']),
+)
 class AnalyticsViewSet(viewsets.ViewSet):
     def _collections(self):
         db = _db()
