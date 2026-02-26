@@ -26,8 +26,8 @@ export const dashboardService = {
     return response.data;
   },
 
-  getCopilotResponse: async (message: string): Promise<any> => {
-    const response = await api.post('/ai/copilot/', { message });
+  getCopilotResponse: async (query: string): Promise<any> => {
+    const response = await api.post('/ai/copilot/', { query });
     return response.data;
   },
 };

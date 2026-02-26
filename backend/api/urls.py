@@ -33,6 +33,9 @@ urlpatterns = [
         path('forecasts/', views.demand_forecasts, name='demand_forecasts'),
         path('risks/', views.risk_assessment, name='risk_assessment'),
         path('copilot/', views.copilot_chat, name='copilot_chat'),
+        path('anomalies/', views.anomaly_detection, name='anomaly_detection'),
+        path('anomalies/detect/', views.detect_custom_anomalies, name='detect_custom_anomalies'),
+        path('anomalies/statistics/', views.anomaly_statistics, name='anomaly_statistics'),
     ])),
 
     # API documentation
