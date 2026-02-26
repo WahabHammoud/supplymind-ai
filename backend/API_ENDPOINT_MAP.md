@@ -7,32 +7,38 @@ Source of truth: Django URL resolver with `DJANGO_SETTINGS_MODULE=api.settings` 
 These are the recommended routes to use from frontend/apps.
 
 - `[PUBLIC]` `GET /api/health/`
-- `[PUBLIC]` `GET /api/dashboard/`
-- `[PUBLIC]` `GET /api/forecasts/`
-- `[PUBLIC]` `GET /api/risks/`
-- `[PUBLIC]` `POST /api/copilot/`
+- `[PUBLIC]` `GET /api/core/dashboard/`
+- `[PUBLIC]` `GET /api/ai/forecasts/`
+- `[PUBLIC]` `GET /api/ai/risks/`
+- `[PUBLIC]` `POST /api/ai/copilot/`
 - `[PUBLIC]` `GET /api/inventory/inventory/`
 - `[PUBLIC]` `GET /api/orders/purchase-orders/`
 - `[PUBLIC]` `GET /api/orders/sales-orders/`
 - `[PUBLIC]` `GET /api/risk-analytics/analytics/dashboard/`
 
-## Core API (`api.views`)
+## Root & Health
 
-- `[INTERNAL]` `GET /`
-- `[PUBLIC]` `GET /api/health/`
-- `[INTERNAL]` `GET /api/info/`
-- `[PUBLIC]` `GET /api/dashboard/`
-- `[PUBLIC]` `GET /api/forecasts/`
-- `[PUBLIC]` `GET /api/risks/`
-- `[PUBLIC]` `POST /api/copilot/`
+- `[INTERNAL]` `GET /` — API root discovery
+- `[PUBLIC]` `GET /api/health/` — health check
 
-## Documentation (`drf_spectacular`)
+## Core Platform (`api/core/`)
 
-- `[INTERNAL/ADMIN]` `GET /api/schema/`
-- `[INTERNAL/ADMIN]` `GET /api/docs/`
-- `[INTERNAL/ADMIN]` `GET /api/redoc/`
+- `[INTERNAL]` `GET /api/core/info/` — API metadata
+- `[PUBLIC]` `GET /api/core/dashboard/` — dashboard data
 
-## Inventory Module (`inventory`)
+## AI Services (`api/ai/`)
+
+- `[PUBLIC]` `GET /api/ai/forecasts/` — demand forecasting
+- `[PUBLIC]` `GET /api/ai/risks/` — risk assessment
+- `[PUBLIC]` `POST /api/ai/copilot/` — AI copilot chat
+
+## Documentation (`api/docs/`)
+
+- `[INTERNAL/ADMIN]` `GET /api/docs/schema/` — OpenAPI schema
+- `[INTERNAL/ADMIN]` `GET /api/docs/swagger/` — Swagger UI
+- `[INTERNAL/ADMIN]` `GET /api/docs/redoc/` — ReDoc
+
+## Inventory Module (`api/inventory/`)
 
 - `[INTERNAL]` `GET /api/inventory/` (module root)
 - `[INTERNAL]` `GET /api/inventory/health/`
@@ -63,7 +69,7 @@ These are the recommended routes to use from frontend/apps.
 - `[PUBLIC]` `POST /api/inventory/alerts/{id}/resolve/`
 - `[PUBLIC]` `GET /api/inventory/alerts/unresolved/`
 
-## Orders Module (`orders`)
+## Orders Module (`api/orders/`)
 
 - `[INTERNAL]` `GET /api/orders/` (router root)
 - `[PUBLIC]` `GET|POST /api/orders/purchase-orders/`
@@ -81,7 +87,7 @@ These are the recommended routes to use from frontend/apps.
 - `[PUBLIC]` `GET /api/orders/sales-orders/analytics/`
 - `[PUBLIC]` `GET /api/orders/sales-orders/revenue_trends/`
 
-## Risk Analytics Module (`risk_analytics`)
+## Risk Analytics Module (`api/risk-analytics/`)
 
 - `[INTERNAL]` `GET /api/risk-analytics/` (router root)
 - `[PUBLIC]` `POST /api/risk-analytics/analytics/query/`
@@ -105,6 +111,5 @@ These are the recommended routes to use from frontend/apps.
 ## Current Count
 
 - Total live URL patterns: `69`
-- App/business routes: inventory + orders + risk analytics + core feature endpoints
-- Internal/admin routes: root info, module roots, health/docs/schema
-
+- App/business routes: inventory + orders + risk analytics + core + AI endpoints
+- Internal/admin routes: root, module roots, health/docs

@@ -2,6 +2,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
+from drf_spectacular.utils import extend_schema
 import json
 import sys
 import os
@@ -14,6 +15,7 @@ from risk_scoring import SupplyChainRiskScorer, generate_mock_supplier_data
 from ai_services.ai_copilot import SupplyChainAICopilot, initialize_knowledge_base
 from .mongo import get_db, mongodb_healthy
 
+@extend_schema(tags=['Core'])
 @api_view(['GET'])
 @permission_classes([AllowAny])
 @csrf_exempt
@@ -25,14 +27,27 @@ def api_root(request):
         'base_url': '/',
         'endpoints': {
             'health': '/api/health/',
-            'info': '/api/info/',
+            'core': {
+                'info': '/api/core/info/',
+                'dashboard': '/api/core/dashboard/',
+            },
+            'ai': {
+                'forecasts': '/api/ai/forecasts/',
+                'risks': '/api/ai/risks/',
+                'copilot': '/api/ai/copilot/',
+            },
+            'docs': {
+                'swagger': '/api/docs/swagger/',
+                'redoc': '/api/docs/redoc/',
+                'schema': '/api/docs/schema/',
+            },
             'inventory': '/api/inventory/',
             'orders': '/api/orders/',
             'risk_analytics': '/api/risk-analytics/',
-            'copilot': '/api/copilot/',
         }
     })
 
+@extend_schema(tags=['Core'])
 @api_view(['GET'])
 @permission_classes([AllowAny])
 @csrf_exempt
@@ -45,6 +60,7 @@ def health_check(request):
         'mongodb_connected': mongodb_healthy(),
     })
 
+@extend_schema(tags=['Core'])
 @api_view(['GET'])
 @permission_classes([AllowAny])
 @csrf_exempt
@@ -53,16 +69,18 @@ def api_info(request):
     return JsonResponse({
         'name': 'SupplyMind AI API',
         'description': 'AI-powered supply chain management platform',
-        'endpoints': [
-            '/api/health/',
-            '/api/info/',
-            '/api/dashboard/',
-            '/api/forecasts/',
-            '/api/risks/',
-            '/api/copilot/'
-        ]
+        'endpoints': {
+            'health': '/api/health/',
+            'core': ['/api/core/info/', '/api/core/dashboard/'],
+            'ai': ['/api/ai/forecasts/', '/api/ai/risks/', '/api/ai/copilot/'],
+            'docs': ['/api/docs/schema/', '/api/docs/swagger/', '/api/docs/redoc/'],
+            'inventory': '/api/inventory/',
+            'orders': '/api/orders/',
+            'risk_analytics': '/api/risk-analytics/',
+        }
     })
 
+@extend_schema(tags=['Core'])
 @api_view(['GET'])
 @permission_classes([AllowAny])
 @csrf_exempt
@@ -96,6 +114,7 @@ def dashboard_data(request):
 
     return JsonResponse(payload)
 
+@extend_schema(tags=['AI'])
 @api_view(['GET'])
 @permission_classes([AllowAny])
 @csrf_exempt
@@ -142,6 +161,7 @@ def demand_forecasts(request):
             'forecasts': []
         }, status=500)
 
+@extend_schema(tags=['AI'])
 @api_view(['GET'])
 @permission_classes([AllowAny])
 @csrf_exempt
@@ -222,6 +242,7 @@ def risk_assessment(request):
             'risks': []
         }, status=500)
 
+@extend_schema(tags=['AI'])
 @api_view(['POST'])
 @permission_classes([AllowAny])
 @csrf_exempt

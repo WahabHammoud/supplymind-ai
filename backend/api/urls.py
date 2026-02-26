@@ -19,16 +19,30 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, Spec
 from . import views
 
 urlpatterns = [
-    path('', views.api_root, name='api_root'),
-    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
-    path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
-    path('api/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
+    path('api/', views.api_root, name='api_root'),
     path('api/health/', views.health_check, name='health_check'),
-    path('api/info/', views.api_info, name='api_info'),
-    path('api/dashboard/', views.dashboard_data, name='dashboard_data'),
-    path('api/forecasts/', views.demand_forecasts, name='demand_forecasts'),
-    path('api/risks/', views.risk_assessment, name='risk_assessment'),
-    path('api/copilot/', views.copilot_chat, name='copilot_chat'),
+
+    # Core platform endpoints
+    path('api/core/', include([
+        path('info/', views.api_info, name='api_info'),
+        path('dashboard/', views.dashboard_data, name='dashboard_data'),
+    ])),
+
+    # AI-powered endpoints
+    path('api/ai/', include([
+        path('forecasts/', views.demand_forecasts, name='demand_forecasts'),
+        path('risks/', views.risk_assessment, name='risk_assessment'),
+        path('copilot/', views.copilot_chat, name='copilot_chat'),
+    ])),
+
+    # API documentation
+    path('api/docs/', include([
+        path('schema/', SpectacularAPIView.as_view(), name='schema'),
+        path('swagger/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
+        path('redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
+    ])),
+
+    # Domain modules
     path('api/inventory/', include('inventory.urls')),
     path('api/orders/', include('orders.urls')),
     path('api/risk-analytics/', include('risk_analytics.urls')),

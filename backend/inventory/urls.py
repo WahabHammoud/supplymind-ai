@@ -3,6 +3,7 @@ from rest_framework.routers import SimpleRouter
 from rest_framework.response import Response
 from rest_framework.decorators import api_view
 from django.http import JsonResponse
+from drf_spectacular.utils import extend_schema
 
 from .views import (
     ProductViewSet, ProductCategoryViewSet, SupplierViewSet,
@@ -22,6 +23,7 @@ router.register(r'variants', ProductVariantViewSet, basename='productvariant')
 router.register(r'alerts', StockAlertViewSet, basename='stockalert')
 
 
+@extend_schema(tags=['Inventory'])
 @api_view(['GET'])
 def inventory_api_root(request):
     """
@@ -58,6 +60,7 @@ def inventory_api_root(request):
     })
 
 
+@extend_schema(tags=['Inventory'])
 @api_view(['GET'])
 def api_health(request):
     """

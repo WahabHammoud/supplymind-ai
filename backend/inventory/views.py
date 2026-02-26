@@ -5,6 +5,7 @@ from pymongo import ReturnDocument
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from drf_spectacular.utils import extend_schema, extend_schema_view
 
 from api.mongo import get_db
 from .serializers import (
@@ -154,6 +155,14 @@ class BaseMongoViewSet(viewsets.ViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+@extend_schema_view(
+    list=extend_schema(tags=['Inventory']),
+    create=extend_schema(tags=['Inventory']),
+    retrieve=extend_schema(tags=['Inventory']),
+    update=extend_schema(tags=['Inventory']),
+    partial_update=extend_schema(tags=['Inventory']),
+    destroy=extend_schema(tags=['Inventory']),
+)
 class ProductViewSet(BaseMongoViewSet):
     collection_name = "products"
     serializer_class = ProductSerializer
@@ -195,12 +204,28 @@ class ProductViewSet(BaseMongoViewSet):
         return Response(_serialize_doc(updated))
 
 
+@extend_schema_view(
+    list=extend_schema(tags=['Inventory']),
+    create=extend_schema(tags=['Inventory']),
+    retrieve=extend_schema(tags=['Inventory']),
+    update=extend_schema(tags=['Inventory']),
+    partial_update=extend_schema(tags=['Inventory']),
+    destroy=extend_schema(tags=['Inventory']),
+)
 class ProductCategoryViewSet(BaseMongoViewSet):
     collection_name = "product_categories"
     serializer_class = ProductCategorySerializer
     search_fields = ["name", "description"]
 
 
+@extend_schema_view(
+    list=extend_schema(tags=['Inventory']),
+    create=extend_schema(tags=['Inventory']),
+    retrieve=extend_schema(tags=['Inventory']),
+    update=extend_schema(tags=['Inventory']),
+    partial_update=extend_schema(tags=['Inventory']),
+    destroy=extend_schema(tags=['Inventory']),
+)
 class SupplierViewSet(BaseMongoViewSet):
     collection_name = "suppliers"
     serializer_class = SupplierSerializer
@@ -216,6 +241,14 @@ class SupplierViewSet(BaseMongoViewSet):
         return Response(docs)
 
 
+@extend_schema_view(
+    list=extend_schema(tags=['Inventory']),
+    create=extend_schema(tags=['Inventory']),
+    retrieve=extend_schema(tags=['Inventory']),
+    update=extend_schema(tags=['Inventory']),
+    partial_update=extend_schema(tags=['Inventory']),
+    destroy=extend_schema(tags=['Inventory']),
+)
 class InventoryItemViewSet(BaseMongoViewSet):
     collection_name = "inventory_items"
     serializer_class = InventoryItemSerializer
@@ -275,6 +308,14 @@ class InventoryItemViewSet(BaseMongoViewSet):
         return Response(docs)
 
 
+@extend_schema_view(
+    list=extend_schema(tags=['Inventory']),
+    create=extend_schema(tags=['Inventory']),
+    retrieve=extend_schema(tags=['Inventory']),
+    update=extend_schema(tags=['Inventory']),
+    partial_update=extend_schema(tags=['Inventory']),
+    destroy=extend_schema(tags=['Inventory']),
+)
 class WarehouseViewSet(BaseMongoViewSet):
     collection_name = "warehouses"
     serializer_class = WarehouseSerializer
@@ -313,6 +354,10 @@ class WarehouseViewSet(BaseMongoViewSet):
         )
 
 
+@extend_schema_view(
+    list=extend_schema(tags=['Inventory']),
+    retrieve=extend_schema(tags=['Inventory']),
+)
 class StockMovementViewSet(BaseMongoViewSet):
     collection_name = "stock_movements"
     serializer_class = StockMovementSerializer
@@ -330,6 +375,14 @@ class StockMovementViewSet(BaseMongoViewSet):
         return Response(docs)
 
 
+@extend_schema_view(
+    list=extend_schema(tags=['Inventory']),
+    create=extend_schema(tags=['Inventory']),
+    retrieve=extend_schema(tags=['Inventory']),
+    update=extend_schema(tags=['Inventory']),
+    partial_update=extend_schema(tags=['Inventory']),
+    destroy=extend_schema(tags=['Inventory']),
+)
 class ProductVariantViewSet(BaseMongoViewSet):
     collection_name = "product_variants"
     serializer_class = ProductVariantSerializer
@@ -337,6 +390,14 @@ class ProductVariantViewSet(BaseMongoViewSet):
     allowed_filters = ["product_id", "is_active"]
 
 
+@extend_schema_view(
+    list=extend_schema(tags=['Inventory']),
+    create=extend_schema(tags=['Inventory']),
+    retrieve=extend_schema(tags=['Inventory']),
+    update=extend_schema(tags=['Inventory']),
+    partial_update=extend_schema(tags=['Inventory']),
+    destroy=extend_schema(tags=['Inventory']),
+)
 class StockAlertViewSet(BaseMongoViewSet):
     collection_name = "stock_alerts"
     serializer_class = StockAlertSerializer

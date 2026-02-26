@@ -49,19 +49,19 @@ export const getAnalytics = async () => {
 
 // Dashboard endpoints
 export const getDashboardData = async () => {
-  const response = await api.get('/api/dashboard/');
+  const response = await api.get('/api/core/dashboard/');
   return response.data;
 };
 
 // Forecast endpoints
 export const getForecasts = async () => {
-  const response = await api.get('/api/forecasts/');
+  const response = await api.get('/api/ai/forecasts/');
   return response.data;
 };
 
 // Risk assessment endpoints
 export const getRiskAssessment = async () => {
-  const response = await api.get('/api/risks/');
+  const response = await api.get('/api/ai/risks/');
   return response.data;
 };
 
