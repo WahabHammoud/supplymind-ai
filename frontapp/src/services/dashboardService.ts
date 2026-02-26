@@ -2,7 +2,7 @@ import api from './api';
 
 export const dashboardService = {
   getDashboardData: async (): Promise<any> => {
-    const response = await api.get('/dashboard/');
+    const response = await api.get('/core/dashboard/');
     return response.data;
   },
 
@@ -12,17 +12,22 @@ export const dashboardService = {
   },
 
   getApiInfo: async (): Promise<any> => {
-    const response = await api.get('/info/');
+    const response = await api.get('/core/info/');
     return response.data;
   },
 
   getForecasts: async (): Promise<any> => {
-    const response = await api.get('/forecasts/');
+    const response = await api.get('/ai/forecasts/');
+    return response.data;
+  },
+
+  getRisks: async (): Promise<any> => {
+    const response = await api.get('/ai/risks/');
     return response.data;
   },
 
   getCopilotResponse: async (message: string): Promise<any> => {
-    const response = await api.post('/copilot/', { message });
+    const response = await api.post('/ai/copilot/', { message });
     return response.data;
   },
 };
@@ -42,6 +47,15 @@ export const orderService = {
   updatePurchaseOrder: async (id: string, order: any): Promise<any> => {
     const response = await api.put(`/orders/purchase-orders/${id}/`, order);
     return response.data;
+  },
+
+  getPurchaseOrder: async (id: string): Promise<any> => {
+    const response = await api.get(`/orders/purchase-orders/${id}/`);
+    return response.data;
+  },
+
+  deletePurchaseOrder: async (id: string): Promise<void> => {
+    await api.delete(`/orders/purchase-orders/${id}/`);
   },
 
   approvePurchaseOrder: async (id: string): Promise<any> => {
@@ -78,6 +92,15 @@ export const orderService = {
   updateSalesOrder: async (id: string, order: any): Promise<any> => {
     const response = await api.put(`/orders/sales-orders/${id}/`, order);
     return response.data;
+  },
+
+  getSalesOrder: async (id: string): Promise<any> => {
+    const response = await api.get(`/orders/sales-orders/${id}/`);
+    return response.data;
+  },
+
+  deleteSalesOrder: async (id: string): Promise<void> => {
+    await api.delete(`/orders/sales-orders/${id}/`);
   },
 
   confirmSalesOrder: async (id: string): Promise<any> => {
