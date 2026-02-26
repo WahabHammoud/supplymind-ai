@@ -14,7 +14,9 @@ const SupplierKPIs: React.FC = () => {
   const fetchKPIs = async () => {
     try {
       const data = await riskService.getSupplierKPIs();
-      setKpis(data);
+      // Handle paginated response
+      const kpisArray = Array.isArray(data) ? data : data.results || [];
+      setKpis(kpisArray);
     } catch (error) {
       console.error('Error fetching KPIs:', error);
     } finally {

@@ -25,7 +25,9 @@ const Suppliers: React.FC = () => {
   const fetchSuppliers = async () => {
     try {
       const data = await inventoryService.getSuppliers();
-      setSuppliers(data);
+      // Handle paginated response
+      const suppliersArray = Array.isArray(data) ? data : data.results || [];
+      setSuppliers(suppliersArray);
     } catch (error) {
       console.error('Error fetching suppliers:', error);
     } finally {

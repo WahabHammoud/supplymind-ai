@@ -7,7 +7,6 @@ import {
   CubeIcon,
   ExclamationTriangleIcon,
   ShoppingCartIcon,
-  ArrowTrendingUpIcon,
   ArrowTrendingDownIcon,
 } from '@heroicons/react/24/outline';
 
@@ -36,19 +35,25 @@ const Dashboard: React.FC = () => {
       try {
         const [products, suppliers, warehouses, lowStock, risks, orders] = await Promise.all([
           inventoryService.getProducts(),
-          inventoryService.getSuppliers(),
+          inventoryService.getSuppliers(), 
           inventoryService.getWarehouses(),
           inventoryService.getLowStockItems(),
           riskService.getRiskEvents(),
           dashboardService.getDashboardData(),
         ]);
 
+        // Handle paginated responses
+        const productsArray = Array.isArray(products) ? products : products.results || [];
+        const suppliersArray = Array.isArray(suppliers) ? suppliers : suppliers.results || [];
+        const warehousesArray = Array.isArray(warehouses) ? warehouses : warehouses.results || [];
+        const risksArray = Array.isArray(risks) ? risks : risks.results || [];
+
         setStats({
-          totalProducts: products.length,
-          totalSuppliers: suppliers.length,
-          totalWarehouses: warehouses.length,
+          totalProducts: productsArray.length,
+          totalSuppliers: suppliersArray.length,
+          totalWarehouses: warehousesArray.length,
           lowStockItems: lowStock.length,
-          activeRisks: risks.filter(r => r.status === 'OPEN' || r.status === 'INVESTIGATING').length,
+          activeRisks: risksArray.filter(r => r.status === 'OPEN' || r.status === 'INVESTIGATING').length,
           pendingOrders: orders?.pending_orders || 0,
         });
       } catch (error) {

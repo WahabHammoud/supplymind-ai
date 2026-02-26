@@ -25,8 +25,13 @@ const RiskAnalytics: React.FC = () => {
         riskService.getRiskEvents(),
         riskService.getRiskMitigations(),
       ]);
-      setRiskEvents(risks);
-      setMitigations(mits);
+      
+      // Handle paginated responses
+      const risksArray = Array.isArray(risks) ? risks : risks.results || [];
+      const mitigationsArray = Array.isArray(mits) ? mits : mits.results || [];
+      
+      setRiskEvents(risksArray);
+      setMitigations(mitigationsArray);
     } catch (error) {
       console.error('Error fetching risk data:', error);
     } finally {
