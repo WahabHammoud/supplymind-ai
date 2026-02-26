@@ -24,7 +24,9 @@ const Products: React.FC = () => {
   const fetchProducts = async () => {
     try {
       const data = await inventoryService.getProducts();
-      setProducts(data);
+      // Handle paginated response
+      const productsArray = Array.isArray(data) ? data : data.results || [];
+      setProducts(productsArray);
     } catch (error) {
       console.error('Error fetching products:', error);
     } finally {
