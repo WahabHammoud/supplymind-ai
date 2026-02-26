@@ -5,13 +5,15 @@ import {
   CubeIcon,
   UserGroupIcon,
   CurrencyDollarIcon,
-  ArrowPathIcon,
-  ArrowDownTrayIcon,
   EyeIcon,
+  ClockIcon,
   CheckCircleIcon,
   FunnelIcon,
+  ArrowPathIcon,
+  ArrowDownTrayIcon,
 } from '@heroicons/react/24/outline';
 import AnomalyCard from '../components/AnomalyCard';
+import AnomalyDetailsModal from '../components/AnomalyDetailsModal';
 
 interface Anomaly {
   id: string;
@@ -57,6 +59,8 @@ const AnomalyDashboard: React.FC = () => {
   const [selectedSeverity, setSelectedSeverity] = useState<string>('all');
   const [selectedType, setSelectedType] = useState<string>('all');
   const [activeTab, setActiveTab] = useState<string>('anomalies');
+  const [selectedAnomaly, setSelectedAnomaly] = useState<Anomaly | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
   useEffect(() => {
     fetchAnomalyData();
@@ -76,6 +80,16 @@ const AnomalyDashboard: React.FC = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleViewDetails = (anomaly: Anomaly) => {
+    setSelectedAnomaly(anomaly);
+    setIsModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    setIsModalOpen(false);
+    setSelectedAnomaly(null);
   };
 
   const getSeverityColor = (severity: string) => {
@@ -390,7 +404,7 @@ const AnomalyDashboard: React.FC = () => {
                   <AnomalyCard 
                     key={anomaly.id} 
                     anomaly={anomaly}
-                    onViewDetails={(anomaly) => console.log('View details:', anomaly)}
+                    onViewDetails={handleViewDetails}
                     onResolve={(anomalyId) => console.log('Resolve anomaly:', anomalyId)}
                   />
                 ))}
@@ -438,6 +452,13 @@ const AnomalyDashboard: React.FC = () => {
           )}
         </div>
       </div>
+      
+      {/* Anomaly Details Modal */}
+      <AnomalyDetailsModal
+        anomaly={selectedAnomaly}
+        isOpen={isModalOpen}
+        onClose={handleCloseModal}
+      />
     </div>
   );
 };
