@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Filter Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .filter-group { margin: 20px 0; }
+        select, button { padding: 8px; margin: 5px; }
+        .anomaly { border: 1px solid #ccc; padding: 10px; margin: 5px 0; border-radius: 5px; }
+        .critical { border-left: 5px solid #dc2626; }
+        .high { border-left: 5px solid #ea580c; }
+        .medium { border-left: 5px solid #ca8a04; }
+        .low { border-left: 5px solid #2563eb; }
+    </style>
+</head>
+<body>
+    <h1>Anomaly Filter Test</h1>
+    
+    <div class="filter-group">
+        <select id="severityFilter">
+            <option value="all">All Severities</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+        </select>
+        
+        <select id="typeFilter">
+            <option value="all">All Types</option>
+            <option value="stockout_risk">Stockout Risk</option>
+            <option value="performance_anomaly">Performance</option>
+            <option value="delivery_performance">Delivery Performance</option>
+            <option value="delivery_delay">Delivery Delay</option>
+            <option value="ml_anomaly">ML Anomaly</option>
+            <option value="statistical_anomaly">Statistical</option>
+        </select>
+        
+        <button onclick="clearFilters()">Clear Filters</button>
+        <button onclick="loadData()">Reload Data</button>
+    </div>
+    
+    <div>
+        <strong>Showing <span id="filteredCount">0</span> of <span id="totalCount">0</span> anomalies</strong>
+    </div>
+    
+    <div id="anomalies"></div>
+    
+    <script>
+        let allAnomalies = [];
+        
+        function loadData() {
+            fetch('/api/ai/anomalies/')
+                .then(response => response.json())
+                .then(data => {
+                    allAnomalies = data.anomalies || [];
+                    document.getElementById('totalCount').textContent = allAnomalies.length;
+                    applyFilters();
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    document.getElementById('anomalies').innerHTML = '<p style="color: red;">Error loading data</p>';
+                });
+        }
+        
+        function applyFilters() {
+            const severityFilter = document.getElementById('severityFilter').value;
+            const typeFilter = document.getElementById('typeFilter').value;
+            
+            const filtered = allAnomalies.filter(anomaly => {
+                const severityMatch = severityFilter === 'all' || anomaly.severity === severityFilter;
+                const typeMatch = typeFilter === 'all' || anomaly.type === typeFilter;
+                return severityMatch && typeMatch;
+            });
+            
+            document.getElementById('filteredCount').textContent = filtered.length;
+            
+            const anomaliesDiv = document.getElementById('anomalies');
+            anomaliesDiv.innerHTML = '';
+            
+            filtered.forEach(anomaly => {
+                const div = document.createElement('div');
+                div.className = `anomaly ${anomaly.severity}`;
+                div.innerHTML = `
+                    <strong>${anomaly.type}</strong> - ${anomaly.severity.toUpperCase()}<br>
+                    ${anomaly.description}<br>
+                    <small>Date: ${anomaly.date}</small>
+                `;
+                anomaliesDiv.appendChild(div);
+            });
+        }
+        
+        function clearFilters() {
+            document.getElementById('severityFilter').value = 'all';
+            document.getElementById('typeFilter').value = 'all';
+            applyFilters();
+        }
+        
+        // Add event listeners
+        document.getElementById('severityFilter').addEventListener('change', applyFilters);
+        document.getElementById('typeFilter').addEventListener('change', applyFilters);
+        
+        // Load initial data
+        loadData();
+    </script>
+</body>
+</html>

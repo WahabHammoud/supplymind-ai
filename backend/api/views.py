@@ -6,15 +6,19 @@ from drf_spectacular.utils import extend_schema
 import json
 import sys
 import os
+import logging
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 # Add AI services to path
 sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'ai_services'))
 from forecasting import SupplyChainForecaster, generate_mock_historical_data
 from risk_scoring import SupplyChainRiskScorer, generate_mock_supplier_data
 from ai_services.ai_copilot import SupplyChainAICopilot, initialize_knowledge_base
-from anomaly_detection import SupplyChainAnomalyDetector, generate_mock_demand_data, generate_mock_price_data
-from anomaly_utils import AnomalyUtils
+from ai_services.anomaly_detection import SupplyChainAnomalyDetector
+from ai_services.anomaly_utils import AnomalyUtils
+from ai_services.data_sources_mongodb_only import SupplyChainDataSource
 from .mongo import get_db, mongodb_healthy
 
 @extend_schema(tags=['Core'])
@@ -288,56 +292,56 @@ def copilot_chat(request):
             'response': 'I apologize, but I encountered an error processing your request.'
         }, status=500)
 
-@extend_schema(tags=['AI'])
+@extend_schema(tags=['AI Services'])
 @api_view(['GET'])
 @permission_classes([AllowAny])
 @csrf_exempt
 def anomaly_detection(request):
-    """Comprehensive anomaly detection across supply chain data"""
+    """Comprehensive anomaly detection across all supply chain domains - MongoDB only"""
     try:
-        # Initialize anomaly detector
         detector = SupplyChainAnomalyDetector()
+        data_source = SupplyChainDataSource()
         
-        # Generate mock data for demonstration
-        demand_data = generate_mock_demand_data(days=90)
-        price_data = generate_mock_price_data(days=60)
+        # Get real-time data from MongoDB only
+        demand_data = data_source.get_demand_data(days=90)
+        inventory_data = data_source.get_inventory_data()
+        supplier_data = data_source.get_supplier_data()
+        price_data = data_source.get_price_data(days=60)
+        logistics_data = data_source.get_logistics_data(days=30)
         
-        # Mock inventory data (using existing structure)
-        inventory_data = [
-            {
-                'id': f'item_{i}',
-                'name': f'Product {i}',
-                'quantity_on_hand': 100 - i * 15,
-                'reorder_point': 20,
-                'days_since_last_sale': i * 20,
-                'unit_price': 50 + i * 10
-            }
-            for i in range(15)
-        ]
+        # Validate data quality (allow partial data)
+        data_validation_results = {}
+        data_validation_results['demand'] = data_source.validate_data_quality(demand_data, 'demand')
+        data_validation_results['inventory'] = data_source.validate_data_quality(inventory_data, 'inventory')
+        data_validation_results['supplier'] = data_source.validate_data_quality(supplier_data, 'supplier')
+        data_validation_results['price'] = data_source.validate_data_quality(price_data, 'price')
+        data_validation_results['logistics'] = data_source.validate_data_quality(logistics_data, 'logistics')
         
-        # Mock supplier data
-        supplier_data = [
-            {
-                'id': f'supplier_{i}',
-                'name': f'Supplier {i}',
-                'country': ['China', 'United States', 'Germany', 'India', 'Brazil'][i % 5],
-                'financial_risk_score': 20 + i * 8,
-                'dependency_ratio': 0.1 + i * 0.08,
-                'on_time_delivery_rate': 0.95 - i * 0.02,
-                'quality_score': 0.98 - i * 0.01
-            }
-            for i in range(10)
-        ]
+        # Check if we have at least one valid data source
+        valid_sources = [source for source, is_valid in data_validation_results.items() if is_valid]
         
-        # Detect anomalies across different domains
-        demand_anomalies = detector.detect_demand_anomalies(demand_data)
-        inventory_anomalies = detector.detect_inventory_anomalies(inventory_data)
-        supplier_anomalies = detector.detect_supplier_anomalies(supplier_data, supplier_data)
-        price_anomalies = detector.detect_price_anomalies(price_data)
+        if not valid_sources:
+            logger.error("No valid data sources available")
+            return JsonResponse({
+                'error': 'Data quality validation failed',
+                'message': 'No valid data sources available. Check MongoDB data integrity.',
+                'anomalies': [],
+                'summary': None,
+                'statistics': {}
+            }, status=400)
+        
+        logger.info(f"Proceeding with valid data sources: {valid_sources}")
+        
+        # Detect anomalies only for valid data sources
+        demand_anomalies = detector.detect_demand_anomalies(demand_data) if data_validation_results['demand'] else []
+        inventory_anomalies = detector.detect_inventory_anomalies(inventory_data) if data_validation_results['inventory'] else []
+        supplier_anomalies = detector.detect_supplier_anomalies(supplier_data, supplier_data) if data_validation_results['supplier'] else []
+        price_anomalies = detector.detect_price_anomalies(price_data) if data_validation_results['price'] else []
+        logistics_anomalies = detector.detect_logistics_anomalies(logistics_data) if data_validation_results['logistics'] else []
         
         # Combine all anomalies
         all_anomalies = (demand_anomalies + inventory_anomalies + 
-                         supplier_anomalies + price_anomalies)
+                         supplier_anomalies + price_anomalies + logistics_anomalies)
         
         # Normalize and prioritize anomalies
         normalized_anomalies = AnomalyUtils.normalize_anomaly_data(all_anomalies)
@@ -359,23 +363,56 @@ def anomaly_detection(request):
                 'demand_anomalies': len(demand_anomalies),
                 'inventory_anomalies': len(inventory_anomalies),
                 'supplier_anomalies': len(supplier_anomalies),
-                'price_anomalies': len(price_anomalies)
-            }
+                'price_anomalies': len(price_anomalies),
+                'logistics_anomalies': len(logistics_anomalies)
+            },
+            'data_sources': {
+                'demand_records': len(demand_data),
+                'inventory_items': len(inventory_data),
+                'suppliers': len(supplier_data),
+                'price_records': len(price_data),
+                'logistics_records': len(logistics_data)
+            },
+            'mongodb_stats': data_source.get_collection_stats()
         })
-
+        
+        # Store detection results in MongoDB
         db = get_db()
         if db is not None:
             db.anomaly_detections.insert_one({
                 'created_at': timezone.now().isoformat(),
+                'total_anomalies': len(all_anomalies),
                 'result': result,
-                'total_anomalies': len(all_anomalies)
+                'data_source_counts': {
+                    'demand': len(demand_data),
+                    'inventory': len(inventory_data),
+                    'suppliers': len(supplier_data),
+                    'prices': len(price_data),
+                    'logistics': len(logistics_data)
+                },
+                'mongodb_only': True
             })
-
+        
         return JsonResponse(result)
-    except Exception as e:
+        
+    except ValueError as e:
+        # Handle MongoDB connection errors
+        logger.error(f"MongoDB connection error: {str(e)}")
         return JsonResponse({
-            'error': str(e),
-            'anomalies': []
+            'error': 'MongoDB connection required',
+            'message': 'Please configure MongoDB connection in .env file (MONGO_URI and MONGO_DB_NAME)',
+            'anomalies': [],
+            'summary': None,
+            'statistics': {}
+        }, status=503)
+    except Exception as e:
+        logger.error(f"Error in anomaly detection: {str(e)}")
+        return JsonResponse({
+            'error': 'Anomaly detection failed',
+            'message': str(e),
+            'anomalies': [],
+            'summary': None,
+            'statistics': {}
         }, status=500)
 
 @extend_schema(tags=['AI'])

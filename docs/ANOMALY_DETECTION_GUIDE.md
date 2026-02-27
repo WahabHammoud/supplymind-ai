@@ -1,580 +1,625 @@
-# Anomaly Detection System Documentation
+# SupplyChain Anomaly Detection Guide
 
 ## Overview
 
-The SupplyMind AI Anomaly Detection System provides real-time monitoring and intelligent analysis of supply chain data to identify unusual patterns, potential risks, and operational issues. The system uses multiple advanced algorithms to detect anomalies across demand, inventory, supplier performance, pricing, and logistics domains.
+The SupplyMind AI Anomaly Detection System provides real-time monitoring and intelligent analysis of supply chain data to identify unusual patterns, potential risks, and operational issues. This guide focuses on the data workflow and the specific types of anomalies detected across all supply chain domains.
 
 ## Table of Contents
 
-1. [Architecture Overview](#architecture-overview)
-2. [Detection Methods](#detection-methods)
-3. [API Reference](#api-reference)
-4. [Frontend Components](#frontend-components)
-5. [Configuration](#configuration)
-6. [Troubleshooting](#troubleshooting)
-7. [Examples](#examples)
+1. [Data Workflow](#data-workflow)
+2. [Anomaly Types & Detection Methods](#anomaly-types--detection-methods)
+3. [Detection Algorithms](#detection-algorithms)
+4. [Data Sources & Processing](#data-sources--processing)
+5. [API Integration](#api-integration)
+6. [Examples](#examples)
 
 ---
 
-## Architecture Overview
+## Data Workflow
 
-### System Components
+### End-to-End Data Flow
 
 ```
-┌─────────────────┐    ┌──────────────────┐    ┌─────────────────┐
-│   Frontend      │    │   Backend API     │    │   Detection     │
-│   (React)        │◄──►│   (Django)        │◄──►│   Engine         │
-│                 │    │                 │    │                 │
-│ • Dashboard     │    │ • REST Endpoints │    │ • Statistical   │
-│ • Cards         │    │ • Data Processing│    │ • ML Models     │
-│ • Filters       │    │ • MongoDB        │    │ • Time Series   │
-│ • Export        │    │ • Serialization │    │ • Ensemble      │
-└─────────────────┘    └──────────────────┘    └─────────────────┘
+🗄️ MongoDB Collections
+    ├── sales_orders → Demand Analysis
+    ├── inventory_items → Stock Monitoring  
+    ├── suppliers → Performance Tracking
+    ├── supplier_kpis → Risk Metrics
+    ├── purchase_orders → Price Analysis
+    └── risk_events → Disruption Tracking
+        ⬇️
+🔍 MongoDB Aggregation Pipelines
+    ├── Daily/Weekly/Monthly aggregations
+    ├── Statistical calculations (mean, std, percentiles)
+    ├── Time-based grouping and filtering
+    └── Data quality validation
+        ⬇️
+🧠 Anomaly Detection Engine
+    ├── Statistical Methods (Z-score, IQR, Moving Average)
+    ├── Machine Learning (Isolation Forest, One-Class SVM)
+    ├── Time Series (Seasonal, Change Point, Pattern)
+    └── Ensemble Voting with Confidence Scoring
+        ⬇️
+📊 Processing & Prioritization
+    ├── Anomaly normalization and standardization
+    ├── Priority scoring and ranking
+    ├── Severity classification (Critical/High/Medium/Low)
+    └── Metadata enrichment
+        ⬇️
+🌐 API Response
+    ├── Structured JSON response
+    ├── Comprehensive statistics
+    ├── Actionable insights
+    └── Real-time delivery to frontend
 ```
 
-### Data Flow
+### Data Processing Pipeline
 
-1. **Data Collection**: Real-time data from various sources
-2. **Feature Engineering**: Create predictive features
-3. **Multi-Algorithm Detection**: Apply multiple detection methods
+1. **Data Extraction**: Real-time MongoDB aggregation pipelines extract and transform raw data
+2. **Feature Engineering**: Create predictive features from historical patterns
+3. **Multi-Algorithm Detection**: Apply multiple detection methods simultaneously
 4. **Ensemble Voting**: Combine results with confidence scoring
-5. **Prioritization**: Rank anomalies by severity and importance
-6. **Storage**: Store results in MongoDB with timestamps
-7. **API Delivery**: Serve processed data to frontend
-8. **Visualization**: Display anomalies in interactive dashboard
+5. **Prioritization**: Rank anomalies by severity, business impact, and confidence
+6. **Storage**: Store results in MongoDB with timestamps and metadata
+7. **API Delivery**: Serve processed data via REST API to frontend dashboard
 
 ---
 
-## Detection Methods
+## Anomaly Types & Detection Methods
+
+### 1. Demand Anomalies
+
+#### Types Detected
+- **Demand Spikes**: Sudden increases in order volume
+- **Demand Drops**: Unexpected decreases in demand
+- **Pattern Breaks**: Deviations from seasonal/weekly patterns
+- **Trend Changes**: Shifts in underlying demand trends
+
+#### Detection Methods
+```python
+# Statistical Detection
+z_score_threshold = 2.5
+anomalies = detect_z_score_anomalies(demand_data, threshold)
+
+# Machine Learning Detection
+isolation_forest = IsolationForest(contamination=0.1)
+ml_anomalies = isolation_forest.fit_predict(features)
+
+# Time Series Detection
+seasonal_decomp = seasonal_decompose(demand_series)
+residual_anomalies = detect_residual_outliers(seasonal_decomp.resid)
+```
+
+#### Data Source
+- **Collection**: `sales_orders`
+- **Time Window**: 90 days default
+- **Aggregation**: Daily demand totals
+- **Features**: Order count, total value, average order size
+
+#### Example Output
+```json
+{
+  "type": "ml_anomaly",
+  "severity": "high", 
+  "confidence": 0.85,
+  "description": "Isolation Forest detected anomaly in demand: 228501",
+  "value": 228501,
+  "method": "isolation_forest",
+  "metadata": {"z_score": 5.25, "threshold": 2.0}
+}
+```
+
+---
+
+### 2. Inventory Anomalies
+
+#### Types Detected
+- **Stockout Risk**: Items with critically low stock levels
+- **Overstock**: Excessive inventory tying up capital
+- **Obsolescence Risk**: Old inventory not moving
+- **Reorder Point Issues**: Inappropriate reorder thresholds
+
+#### Detection Methods
+```python
+# Stockout Risk Detection
+if current_stock <= reorder_point:
+    severity = "critical" if current_stock == 0 else "high"
+    create_stockout_anomaly(item_id, current_stock, reorder_point)
+
+# Overstock Detection  
+if current_stock > reorder_point * 5:
+    create_overstock_anomaly(item_id, current_stock, optimal_level)
+
+# Obsolescence Detection
+if days_since_last_sale > 180:
+    severity = "high" if days_since_last_sale > 365 else "medium"
+    create_obsolescence_anomaly(item_id, days_since_last_sale)
+```
+
+#### Data Source
+- **Collection**: `inventory_items`
+- **Real-time**: Current stock levels
+- **Features**: Quantity, reorder point, days since last sale
+- **Integration**: Sales order history for movement analysis
+
+#### Example Output
+```json
+{
+  "type": "stockout_risk",
+  "severity": "critical",
+  "confidence": 0.9,
+  "description": "Stock level critically low for Critical Product 2",
+  "metadata": {
+    "item_id": "STOCK-2",
+    "current_stock": 2,
+    "reorder_point": 20
+  }
+}
+```
+
+---
+
+### 3. Supplier Anomalies
+
+#### Types Detected
+- **Performance Issues**: Poor delivery or quality metrics
+- **Financial Risk**: High financial risk scores
+- **Dependency Risk**: Over-reliance on single suppliers
+- **Geographic Risk**: Concentration in specific regions
+
+#### Detection Methods
+```python
+# Performance Anomaly Detection
+if on_time_delivery_rate < 0.8:
+    create_performance_anomaly(supplier_id, metric, value, threshold)
+
+if quality_score < 0.9:
+    create_quality_anomaly(supplier_id, quality_score, threshold)
+
+# Financial Risk Detection
+if financial_risk_score > 0.8:
+    create_financial_risk_anomaly(supplier_id, risk_score)
+
+# Dependency Risk Detection
+if dependency_ratio > 0.8:
+    create_dependency_anomaly(supplier_id, dependency_ratio)
+```
+
+#### Data Source
+- **Collections**: `suppliers`, `supplier_kpis`
+- **Metrics**: Delivery performance, quality scores, financial risk
+- **Features**: On-time delivery, quality ratings, dependency ratios
+- **Integration**: Order history and performance tracking
+
+#### Example Output
+```json
+{
+  "type": "performance_anomaly",
+  "severity": "critical",
+  "confidence": 0.85,
+  "description": "Low delivery_performance: 0.46 (threshold: 0.80)",
+  "value": 0.46,
+  "threshold": 0.8,
+  "metadata": {"supplier_id": "supplier_poor_0"}
+}
+```
+
+---
+
+### 4. Price Anomalies
+
+#### Types Detected
+- **Price Spikes**: Sudden increases in unit prices
+- **Price Volatility**: Unusual price fluctuations
+- **Supplier Price Inconsistencies**: Price variations across suppliers
+- **Market Price Deviations**: Deviations from market benchmarks
+
+#### Detection Methods
+```python
+# Price Spike Detection
+z_scores = abs((prices - rolling_mean) / rolling_std)
+spike_anomalies = z_scores > threshold
+
+# Volatility Detection
+volatility = prices.rolling(window=30).std()
+if volatility > volatility_threshold:
+    create_volatility_anomaly(item_id, volatility)
+
+# Statistical Outlier Detection
+q1, q3 = np.percentile(prices, [25, 75])
+iqr = q3 - q1
+outliers = prices[(prices < q1 - 1.5*iqr) | (prices > q3 + 1.5*iqr)]
+```
+
+#### Data Source
+- **Collection**: `purchase_orders`
+- **Time Window**: 60 days default
+- **Aggregation**: Daily average prices by item
+- **Features**: Unit prices, quantities, supplier information
+
+#### Example Output
+```json
+{
+  "type": "statistical_anomaly",
+  "severity": "high",
+  "confidence": 0.75,
+  "description": "Z-score anomaly detected in price: 150.00 (z-score: 3.2)",
+  "value": 150.00,
+  "threshold": 2.0,
+  "method": "z_score"
+}
+```
+
+---
+
+### 5. Logistics Anomalies
+
+#### Types Detected
+- **Delivery Delays**: Shipments arriving late
+- **Performance Issues**: Low on-time delivery rates
+- **Route Deviations**: Unusual shipping routes
+- **Volume Anomalies**: Unusual shipment volumes
+
+#### Detection Methods
+```python
+# Delivery Performance Detection
+on_time_rate = on_time_shipments / total_shipments
+if on_time_rate < 0.8:
+    severity = "critical" if on_time_rate < 0.5 else "high"
+    create_delivery_performance_anomaly(date, on_time_rate)
+
+# Delay Detection
+avg_delay = sum(delays) / len(delays)
+if avg_delay > 3:  # More than 3 days average delay
+    severity = "critical" if avg_delay > 10 else "high"
+    create_delay_anomaly(date, avg_delay)
+
+# Volume Anomaly Detection
+z_score = abs(total_shipments - mean_volume) / std_volume
+if z_score > 2.5:
+    create_volume_anomaly(date, total_shipments, z_score)
+```
+
+#### Data Source
+- **Collection**: `purchase_orders`
+- **Time Window**: 30 days default
+- **Aggregation**: Daily shipment metrics
+- **Features**: On-time delivery rates, average delays, shipment volumes
+
+#### Example Output
+```json
+{
+  "type": "delivery_performance",
+  "severity": "critical",
+  "confidence": 0.9,
+  "description": "Low on-time delivery rate: 0.00 (threshold: 0.80)",
+  "metadata": {
+    "date": "2026-02-26",
+    "on_time_rate": 0.0,
+    "total_shipments": 15
+  }
+}
+```
+
+---
+
+## Detection Algorithms
 
 ### Statistical Methods
 
 #### Z-Score Detection
-- **Purpose**: Identify values that deviate significantly from the mean
-- **Threshold**: Default 2.5 standard deviations
-- **Use Case**: Detecting sudden demand spikes or drops
-
-```python
-z_scores = abs((values - mean_val) / std_val)
-anomaly_indices = np.where(z_scores > threshold)[0]
-```
+- **Purpose**: Identify values deviating from mean by threshold
+- **Formula**: `z = (x - μ) / σ`
+- **Threshold**: 2.5 standard deviations
+- **Use Cases**: Demand spikes, price anomalies, volume changes
 
 #### IQR (Interquartile Range)
-- **Purpose**: Identify outliers using quartile-based boundaries
-- **Threshold**: 1.5 × IQR from Q1 and Q3
-- **Use Case**: Detecting unusual inventory levels
-
-```python
-Q1 = np.percentile(values, 25)
-Q3 = np.percentile(values, 75)
-IQR = Q3 - Q1
-lower_bound = Q1 - 1.5 * IQR
-upper_bound = Q3 + 1.5 * IQR
-```
+- **Purpose**: Quartile-based outlier detection
+- **Formula**: `Outliers = values < Q1 - 1.5×IQR or > Q3 + 1.5×IQR`
+- **Use Cases**: Inventory levels, price ranges, delivery times
 
 #### Moving Average Deviation
 - **Purpose**: Detect deviations from rolling averages
-- **Windows**: 7-day and 30-day moving averages
-- **Use Case**: Identifying trend breaks and pattern changes
+- **Windows**: 7-day, 30-day moving averages
+- **Use Cases**: Trend analysis, pattern breaks
 
 ### Machine Learning Methods
 
 #### Isolation Forest
 - **Purpose**: Random forest-based outlier detection
-- **Contamination**: 0.1 (expected outlier proportion)
-- **Use Case**: General anomaly detection across all domains
-
-```python
-from sklearn.ensemble import IsolationForest
-model = IsolationForest(contamination=0.1, random_state=42)
-predictions = model.fit_predict(features_scaled)
-```
+- **Contamination**: 0.1 (10% expected outliers)
+- **Advantages**: Handles high-dimensional data, no distribution assumptions
+- **Use Cases**: Complex multi-dimensional anomalies
 
 #### One-Class SVM
-- **Purpose**: Learn normal data boundary and flag outliers
+- **Purpose**: Learn normal data boundary
 - **Kernel**: RBF (Radial Basis Function)
-- **Use Case**: Detecting complex multi-dimensional anomalies
-
-#### Local Outlier Factor (LOF)
-- **Purpose**: Density-based outlier detection
-- **Neighbors**: 20 nearest neighbors
-- **Use Case**: Identifying local anomalies in dense regions
+- **Advantages**: Captures non-linear patterns
+- **Use Cases**: Supplier performance, quality metrics
 
 ### Time Series Methods
 
 #### Seasonal Decomposition
-- **Purpose**: Separate trend, seasonal, and residual components
-- **Method**: Classical decomposition
-- **Use Case**: Detecting seasonal anomalies in demand data
+- **Purpose**: Separate trend, seasonal, residual components
+- **Method**: Classical decomposition (additive/multiplicative)
+- **Use Cases**: Demand seasonality, periodic patterns
 
 #### Change Point Detection
-- **Purpose**: Identify sudden shifts in data patterns
-- **Window Size**: 14 days before and after
-- **Use Case**: Detecting supply chain disruptions
-
-#### Pattern Analysis
-- **Purpose**: Detect breaks in recurring patterns
-- **Pattern Length**: Configurable (default: 7 days)
-- **Use Case**: Identifying deviations from weekly/daily cycles
+- **Purpose**: Identify sudden pattern shifts
+- **Window Analysis**: Compare before/after windows
+- **Use Cases**: Supply chain disruptions, trend changes
 
 ---
 
-## API Reference
+## Data Sources & Processing
 
-### Base URL
+### MongoDB Collections
+
+#### Sales Orders (`sales_orders`)
+```javascript
+// Sample document
+{
+  "id": "so_123",
+  "customer_id": "customer_456", 
+  "status": "confirmed",
+  "total": 1500.00,
+  "created_at": "2026-02-26T10:30:00Z",
+  "updated_at": "2026-02-26T10:30:00Z"
+}
 ```
-http://localhost:8000/api/ai/anomalies/
+
+#### Inventory Items (`inventory_items`)
+```javascript
+// Sample document
+{
+  "product_id": "prod_789",
+  "product_name": "Copper Wire",
+  "product_sku": "CW-001",
+  "warehouse_id": "wh_main",
+  "quantity": 150,
+  "reorder_point": 50,
+  "created_at": "2026-02-26T10:30:00Z"
+}
 ```
 
-### Endpoints
+#### Suppliers (`suppliers`)
+```javascript
+// Sample document
+{
+  "id": "supplier_101",
+  "name": "Global Components Inc",
+  "country": "China",
+  "category": "Manufacturing",
+  "created_at": "2026-02-26T10:30:00Z"
+}
+```
 
-#### GET /api/ai/anomalies/
-**Description**: Get comprehensive anomaly detection results
+### Aggregation Pipelines
 
-**Response**:
+#### Demand Aggregation
+```javascript
+[
+  {
+    $match: {
+      created_at: {$gte: ISODate("2025-12-28")},
+      status: {$in: ["confirmed", "shipped", "delivered"]}
+    }
+  },
+  {
+    $group: {
+      _id: {$dateToString: {format: "%Y-%m-%d", date: "$created_at"}},
+      demand: {$sum: "$total"},
+      order_count: {$sum: 1},
+      avg_order_value: {$avg: "$total"}
+    }
+  },
+  {$sort: {_id: 1}}
+]
+```
+
+#### Inventory Aggregation
+```javascript
+[
+  {
+    $match: {
+      quantity: {$exists: true},
+      reorder_point: {$exists: true}
+    }
+  },
+  {
+    $project: {
+      product_id: 1,
+      product_name: 1,
+      quantity: 1,
+      reorder_point: 1,
+      stock_ratio: {$divide: ["$quantity", "$reorder_point"]}
+    }
+  }
+]
+```
+
+---
+
+## API Integration
+
+### Main Endpoint
+```
+GET /api/ai/anomalies/
+```
+
+### Response Structure
 ```json
 {
   "anomalies": [
     {
       "id": "anomaly_1",
       "type": "stockout_risk",
-      "severity": "high",
+      "severity": "critical",
       "confidence": 0.85,
       "date": "2026-02-26",
-      "description": "Stock level critically low for Product A",
-      "value": null,
-      "threshold": null,
+      "description": "Stock level critically low",
+      "value": 5,
+      "threshold": 20,
       "method": "inventory_analysis",
-      "metadata": {
-        "item_id": "item_123",
-        "current_stock": 5,
-        "reorder_point": 20
-      },
+      "metadata": {"item_id": "STOCK-001"},
       "priority_rank": 1,
       "priority_score": 42.5
     }
   ],
   "summary": {
-    "detection_summary": {
-      "total_anomalies": 20,
-      "by_severity": {"critical": 0, "high": 18, "medium": 25, "low": 0}
-    },
+    "detection_summary": {"total_anomalies": 20},
     "insights": {
       "summary": "Detected 20 anomalies across all domains",
-      "key_insights": ["Most common issue: stockout risk (8 occurrences)"],
-      "recommendations": ["Increase safety stock levels for critical items"]
+      "key_insights": ["Most common: stockout risk"],
+      "recommendations": ["Increase safety stock levels"]
     },
-    "statistics": {
-      "total_count": 20,
-      "average_confidence": 0.73,
-      "critical_count": 0,
-      "high_count": 18
-    }
+    "statistics": {"average_confidence": 0.73}
   },
   "detection_types": {
-    "demand_anomalies": 15,
+    "demand_anomalies": 14,
     "inventory_anomalies": 14,
-    "supplier_anomalies": 9,
-    "price_anomalies": 5
-  }
-}
-```
-
-#### POST /api/ai/anomalies/detect/
-**Description**: Detect anomalies in custom provided data
-
-**Request Body**:
-```json
-{
-  "demand_data": [
-    {"date": "2026-02-20", "demand": 100},
-    {"date": "2026-02-21", "demand": 150},
-    {"date": "2026-02-22", "demand": 500}
-  ],
-  "inventory_data": [
-    {
-      "id": "item1",
-      "name": "Test Product",
-      "quantity_on_hand": 5,
-      "reorder_point": 20,
-      "days_since_last_sale": 200
-    }
-  ],
-  "filters": {
-    "min_severity": "medium",
-    "start_date": "2026-02-01",
-    "end_date": "2026-02-28"
-  }
-}
-```
-
-**Response**:
-```json
-{
-  "anomalies": [...],
-  "summary": {...},
-  "statistics": {...},
-  "total_detected": 3,
-  "filtered_count": 3
-}
-```
-
-#### GET /api/ai/anomalies/statistics/
-**Description**: Get anomaly detection statistics and trends
-
-**Response**:
-```json
-{
-  "recent_detections": [...],
-  "trend_data": {
-    "daily_counts": [
-      {"_id": "2026-02-26", "total_anomalies": 15, "detection_count": 1}
-    ],
-    "total_detections": 30,
-    "total_anomalies": 450
+    "supplier_anomalies": 25,
+    "price_anomalies": 220,
+    "logistics_anomalies": 34
   },
-  "summary_stats": {
-    "avg_anomalies_per_day": 15.0,
-    "max_anomalies_per_day": 25,
-    "min_anomalies_per_day": 5,
-    "total_days_with_detections": 30
+  "data_sources": {
+    "demand_records": 90,
+    "inventory_items": 15,
+    "suppliers": 5,
+    "price_records": 60,
+    "logistics_records": 30
+  },
+  "mongodb_stats": {
+    "sales_orders": 128,
+    "inventory_items": 15,
+    "suppliers": 5,
+    "supplier_kpis": 5,
+    "purchase_orders": 630,
+    "risk_events": 25
   }
 }
-```
-
----
-
-## Frontend Components
-
-### AnomalyDashboard Component
-
-**Location**: `frontapp/src/pages/AnomalyDashboard.tsx`
-
-**Props**: None (uses internal state management)
-
-**Features**:
-- Real-time anomaly monitoring
-- Summary cards with key metrics
-- Detection type distribution
-- Tabbed interface (Anomalies, Insights, Recommendations)
-- Filtering by severity and type
-- Export functionality
-
-**State Management**:
-```typescript
-const [anomalyData, setAnomalyData] = useState<AnomalyData | null>(null);
-const [loading, setLoading] = useState(true);
-const [selectedSeverity, setSelectedSeverity] = useState('all');
-const [selectedType, setSelectedType] = useState('all');
-const [activeTab, setActiveTab] = useState('anomalies');
-```
-
-### AnomalyCard Component
-
-**Location**: `frontapp/src/components/AnomalyCard.tsx`
-
-**Props**:
-```typescript
-interface AnomalyCardProps {
-  anomaly: Anomaly;
-  onViewDetails?: (anomaly: Anomaly) => void;
-  onResolve?: (anomalyId: string) => void;
-}
-```
-
-**Features**:
-- Severity color coding and icons
-- Confidence percentage display
-- Metadata visualization
-- Action buttons (Details, Resolve)
-- Null-safe value formatting
-
-### AnomalyService
-
-**Location**: `frontapp/src/services/anomalyService.ts`
-
-**Methods**:
-- `getAnomalyDetection()`: Fetch comprehensive anomaly data
-- `detectCustomAnomalies()`: Detect anomalies in custom data
-- `getAnomalyStatistics()`: Get statistics and trends
-- `exportAnomaliesToCSV()`: Export to CSV format
-- `exportAnomaliesToJSON()`: Export to JSON format
-- `filterAnomalies()`: Filter anomalies by criteria
-- `sortAnomaliesByPriority()`: Sort by priority score
-
----
-
-## Configuration
-
-### Backend Configuration
-
-#### Detection Thresholds
-```python
-# In anomaly_detection.py
-DEFAULT_THRESHOLDS = {
-    'z_score': 2.5,              # Statistical detection
-    'iqr_multiplier': 1.5,        # IQR detection
-    'isolation_forest_contamination': 0.1,  # ML detection
-    'confidence_threshold': 0.7,    # Minimum confidence
-}
-```
-
-#### MongoDB Collections
-```python
-# Collections created by the system
-db.anomaly_detections      # Main detection results
-db.custom_anomaly_detections # Custom data detection results
-```
-
-### Frontend Configuration
-
-#### Environment Variables
-```bash
-# .env file
-REACT_APP_API_URL=http://localhost:8000
-```
-
-#### Component Configuration
-```typescript
-// Default filter settings
-const defaultFilters = {
-  min_severity: 'medium',
-  max_age_days: 365,
-  min_confidence: 0.5
-};
-```
-
----
-
-## Troubleshooting
-
-### Common Issues
-
-#### 1. "Failed to fetch anomaly data"
-**Cause**: Backend server not running or API endpoint error
-**Solution**: 
-- Check if Django server is running on port 8000
-- Verify API endpoint is accessible
-- Check browser console for specific error messages
-
-#### 2. "Cannot read properties of null (reading 'toFixed')"
-**Cause**: Null values in numerical fields
-**Solution**: 
-- Frontend now handles null values gracefully
-- Null values display as "N/A"
-- All numerical fields have null checks
-
-#### 3. MongoDB Connection Issues
-**Cause**: MongoDB not running or connection string incorrect
-**Solution**:
-- Verify MongoDB is running
-- Check `.env` file for correct MongoDB URI
-- Ensure database permissions are correct
-
-#### 4. High Memory Usage
-**Cause**: Large datasets in memory during detection
-**Solution**:
-- Process data in batches
-- Use data sampling for large datasets
-- Implement pagination for frontend display
-
-### Debug Mode
-
-#### Backend Debugging
-```python
-# Enable debug logging
-import logging
-logging.basicConfig(level=logging.DEBUG)
-
-# Test anomaly detection manually
-python manage.py shell
->>> from ai_services.anomaly_detection import SupplyChainAnomalyDetector
->>> detector = SupplyChainAnomalyDetector()
->>> anomalies = detector.detect_demand_anomalies(test_data)
-```
-
-#### Frontend Debugging
-```javascript
-// Enable console logging
-console.log('Anomaly data:', anomalyData);
-
-// Check API response
-fetch('/api/ai/anomalies/')
-  .then(response => response.json())
-  .then(data => console.log('API Response:', data));
 ```
 
 ---
 
 ## Examples
 
-### Example 1: Detecting Demand Anomalies
-
+### Example 1: Demand Spike Detection
 ```python
-from ai_services.anomaly_detection import SupplyChainAnomalyDetector
-
-# Initialize detector
-detector = SupplyChainAnomalyDetector()
-
-# Sample demand data
+# Input: Daily demand data
 demand_data = [
-    {'date': '2026-02-20', 'demand': 100},
-    {'date': '2026-02-21', 'demand': 120},
-    {'date': '2026-02-22', 'demand': 500},  # Anomaly spike
-    {'date': '2026-02-23', 'demand': 110},
+    {"date": "2026-02-20", "demand": 100},
+    {"date": "2026-02-21", "demand": 120},
+    {"date": "2026-02-22", "demand": 500},  # Spike
+    {"date": "2026-02-23", "demand": 110}
 ]
 
-# Detect anomalies
-anomalies = detector.detect_demand_anomalies(demand_data)
-print(f"Found {len(anomalies)} demand anomalies")
+# Detection Process
+1. Calculate rolling mean: ~110
+2. Calculate rolling std: ~150
+3. Compute z-score: (500-110)/150 = 2.6
+4. Compare to threshold (2.5): 2.6 > 2.5 → ANOMALY
+
+# Output
+{
+  "type": "statistical_anomaly",
+  "severity": "high",
+  "value": 500,
+  "threshold": 2.0,
+  "z_score": 2.6
+}
 ```
 
-### Example 2: Custom API Request
+### Example 2: Stockout Risk Detection
+```python
+# Input: Inventory data
+inventory_item = {
+    "product_id": "PROD-001",
+    "quantity": 5,
+    "reorder_point": 20,
+    "days_since_last_sale": 200
+}
 
-```javascript
-// Detect anomalies in custom data
-const customData = {
-  demand_data: [
-    {date: "2026-02-20", demand: 100},
-    {date: "2026-02-21", demand: 500}  // Spike
-  ],
-  filters: {
-    min_severity: "high"
-  }
-};
+# Detection Process
+1. Check stock level: 5 <= 20 → STOCKOUT RISK
+2. Determine severity: 5 > 0 → HIGH (not critical)
+3. Calculate days since last sale: 200 > 180 → OBSOLESCENCE RISK
 
-fetch('/api/ai/anomalies/detect/', {
-  method: 'POST',
-  headers: {'Content-Type': 'application/json'},
-  body: JSON.stringify(customData)
-})
-.then(response => response.json())
-.then(data => console.log('Custom anomalies:', data));
+# Output: Two anomalies detected
+{
+  "type": "stockout_risk",
+  "severity": "high",
+  "description": "Stock level critically low"
+},
+{
+  "type": "obsolescence_risk", 
+  "severity": "medium",
+  "description": "Potential obsolescence: 200 days since last sale"
+}
 ```
 
-### Example 3: Frontend Integration
+### Example 3: Supplier Performance Detection
+```python
+# Input: Supplier KPIs
+supplier_kpis = {
+    "supplier_id": "SUP-001",
+    "on_time_delivery_rate": 0.45,  # 45% on-time
+    "quality_score": 0.42,         # 42% quality
+    "financial_risk_score": 0.85    # 85% financial risk
+}
 
-```typescript
-// Using the anomaly service
-import { anomalyService } from '../services/anomalyService';
+# Detection Process
+1. Check delivery performance: 0.45 < 0.8 → PERFORMANCE ANOMALY
+2. Check quality score: 0.42 < 0.9 → QUALITY ANOMALY  
+3. Check financial risk: 0.85 > 0.8 → FINANCIAL RISK ANOMALY
 
-// Fetch anomaly data
-const loadData = async () => {
-  try {
-    const data = await anomalyService.getAnomalyDetection();
-    setAnomalyData(data);
-    
-    // Get statistics
-    const stats = await anomalyService.getAnomalyStatistics();
-    console.log('Statistics:', stats);
-    
-    // Export anomalies
-    await anomalyService.exportAnomaliesToCSV(data.anomalies);
-  } catch (error) {
-    console.error('Error loading anomalies:', error);
-  }
-};
-```
-
-### Example 4: Filtering and Sorting
-
-```typescript
-// Filter anomalies by criteria
-const filteredAnomalies = anomalyService.filterAnomalies(anomalies, {
-  severity: ['high', 'critical'],
-  type: ['stockout_risk', 'demand_anomaly'],
-  minConfidence: 0.8,
-  dateRange: {
-    start: '2026-02-01',
-    end: '2026-02-28'
-  }
-});
-
-// Sort by priority
-const prioritized = anomalyService.sortAnomaliesByPriority(filteredAnomalies);
+# Output: Three anomalies detected
+{
+  "type": "performance_anomaly",
+  "severity": "critical",
+  "value": 0.45,
+  "threshold": 0.8
+},
+{
+  "type": "performance_anomaly", 
+  "severity": "critical",
+  "value": 0.42,
+  "threshold": 0.9
+},
+{
+  "type": "financial_risk",
+  "severity": "high",
+  "description": "High financial risk detected"
+}
 ```
 
 ---
 
-## Performance Considerations
+## Quick Reference
 
-### Backend Optimization
+### Anomaly Types Summary
+| Domain | Anomaly Types | Detection Methods | Data Source |
+|--------|---------------|------------------|-------------|
+| **Demand** | Spikes, Drops, Pattern Breaks | Z-score, Isolation Forest, Time Series | sales_orders |
+| **Inventory** | Stockout, Overstock, Obsolescence | Threshold-based, Time Analysis | inventory_items |
+| **Supplier** | Performance, Financial, Dependency | Threshold-based, ML Analysis | suppliers, supplier_kpis |
+| **Price** | Spikes, Volatility, Inconsistencies | Z-score, IQR, Statistical | purchase_orders |
+| **Logistics** | Delays, Performance, Volume | Threshold-based, Statistical | purchase_orders |
 
-1. **Batch Processing**: Process large datasets in chunks
-2. **Caching**: Cache frequently accessed data
-3. **Async Processing**: Run detection in background tasks
-4. **Database Indexing**: Optimize MongoDB queries
+### Severity Classification
+- **Critical**: Immediate action required (stockouts, major delays)
+- **High**: Significant business impact (performance issues, financial risks)
+- **Medium**: Moderate impact (trend changes, minor delays)
+- **Low**: Monitoring required (minor fluctuations)
 
-### Frontend Optimization
-
-1. **Virtual Scrolling**: Handle large anomaly lists
-2. **Lazy Loading**: Load data on demand
-3. **Debouncing**: Prevent excessive API calls
-4. **Memoization**: Cache computed values
-
-### Monitoring
-
-1. **Response Time**: Target <2 seconds for API calls
-2. **Memory Usage**: Monitor backend memory consumption
-3. **Error Rates**: Track failed detection runs
-4. **User Engagement**: Monitor dashboard usage patterns
-
----
-
-## Security Considerations
-
-### API Security
-
-1. **Authentication**: Implement user authentication
-2. **Authorization**: Role-based access control
-3. **Rate Limiting**: Prevent API abuse
-4. **Input Validation**: Sanitize all input data
-
-### Data Privacy
-
-1. **Encryption**: Encrypt sensitive data at rest
-2. **Access Logs**: Log all data access
-3. **Data Retention**: Define data retention policies
-4. **Compliance**: Ensure GDPR/CCPA compliance
+### Detection Algorithm Selection
+- **Statistical**: Simple patterns, clear thresholds
+- **Machine Learning**: Complex patterns, multi-dimensional data
+- **Time Series**: Temporal patterns, seasonal data
+- **Ensemble**: Combining multiple methods for accuracy
 
 ---
 
-## Future Enhancements
-
-### Planned Features
-
-1. **Real-time WebSocket**: Live anomaly updates
-2. **Machine Learning Training**: Retrain models with new data
-3. **Advanced Analytics**: Predictive anomaly forecasting
-4. **Mobile App**: Native mobile applications
-5. **Integration Hub**: Third-party system integrations
-
-### Scalability Improvements
-
-1. **Microservices**: Split into specialized services
-2. **Load Balancing**: Distribute processing load
-3. **Cloud Deployment**: Scale with cloud infrastructure
-4. **Edge Computing**: Process data closer to source
-
----
-
-## Support
-
-### Getting Help
-
-1. **Documentation**: Refer to this guide
-2. **Code Examples**: Check the examples section
-3. **Community**: Join our Discord/Slack channels
-4. **Issues**: Report bugs on GitHub
-
-### Contact
-
-- **Technical Support**: support@supplymind-ai.com
-- **Documentation**: docs@supplymind-ai.com
-- **Sales**: sales@supplymind-ai.com
-
----
-
-*Last Updated: February 26, 2026*
-*Version: 1.0.0*
+*Last Updated: February 27, 2026*
+*Version: 2.0.0 - Data Workflow & Anomaly Types Focus*
 *Author: SupplyMind AI Team*

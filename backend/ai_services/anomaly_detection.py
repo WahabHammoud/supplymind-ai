@@ -225,42 +225,67 @@ class SupplyChainAnomalyDetector:
             
         df = pd.DataFrame(logistics_data)
         
-        for _, shipment in df.iterrows():
-            shipment_anomalies = []
+        # Detect on-time delivery rate anomalies
+        on_time_rates = df['on_time_rate'].dropna()
+        if len(on_time_rates) > 3:
+            mean_rate = on_time_rates.mean()
+            std_rate = on_time_rates.std()
             
-            # Delay detection
-            expected_delivery = pd.to_datetime(shipment.get('expected_delivery'))
-            actual_delivery = pd.to_datetime(shipment.get('actual_delivery'))
+            for _, logistics in df.iterrows():
+                on_time_rate = logistics.get('on_time_rate', 0)
+                
+                # Low on-time delivery rate
+                if on_time_rate < 0.8:  # Less than 80% on-time
+                    anomalies.append({
+                        'type': 'delivery_performance',
+                        'severity': 'critical' if on_time_rate < 0.5 else 'high' if on_time_rate < 0.7 else 'medium',
+                        'date': logistics.get('date'),
+                        'on_time_rate': on_time_rate,
+                        'total_shipments': logistics.get('total_shipments', 0),
+                        'description': f"Low on-time delivery rate: {on_time_rate:.2f} (threshold: 0.80)"
+                    })
+        
+        # Detect average delay anomalies
+        avg_delays = df['avg_delay'].dropna()
+        if len(avg_delays) > 3:
+            mean_delay = avg_delays.mean()
+            std_delay = avg_delays.std()
             
-            if pd.notna(actual_delivery) and pd.notna(expected_delivery):
-                delay_days = (actual_delivery - expected_delivery).days
-                if delay_days > 0:
-                    shipment_anomalies.append({
+            for _, logistics in df.iterrows():
+                avg_delay = logistics.get('avg_delay', 0)
+                
+                # High average delay
+                if avg_delay > 3:  # More than 3 days average delay
+                    anomalies.append({
                         'type': 'delivery_delay',
-                        'severity': 'critical' if delay_days > 7 else 'high' if delay_days > 3 else 'medium',
-                        'shipment_id': shipment.get('id'),
-                        'delay_days': delay_days,
-                        'expected_delivery': expected_delivery.strftime('%Y-%m-%d'),
-                        'actual_delivery': actual_delivery.strftime('%Y-%m-%d'),
-                        'description': f"Delivery delay of {delay_days} days for shipment {shipment.get('id')}"
+                        'severity': 'critical' if avg_delay > 10 else 'high' if avg_delay > 7 else 'medium',
+                        'date': logistics.get('date'),
+                        'avg_delay': avg_delay,
+                        'total_shipments': logistics.get('total_shipments', 0),
+                        'description': f"High average delivery delay: {avg_delay:.1f} days"
                     })
+        
+        # Detect shipment volume anomalies
+        shipment_volumes = df['total_shipments'].dropna()
+        if len(shipment_volumes) > 3:
+            mean_volume = shipment_volumes.mean()
+            std_volume = shipment_volumes.std()
             
-            # Route deviation
-            planned_route = shipment.get('planned_route', [])
-            actual_route = shipment.get('actual_route', [])
-            
-            if planned_route and actual_route:
-                route_similarity = self._calculate_route_similarity(planned_route, actual_route)
-                if route_similarity < 0.7:
-                    shipment_anomalies.append({
-                        'type': 'route_deviation',
-                        'severity': 'medium',
-                        'shipment_id': shipment.get('id'),
-                        'route_similarity': route_similarity,
-                        'description': f"Significant route deviation for shipment {shipment.get('id')}"
-                    })
-            
-            anomalies.extend(shipment_anomalies)
+            for _, logistics in df.iterrows():
+                total_shipments = logistics.get('total_shipments', 0)
+                
+                # Unusual shipment volume (using Z-score)
+                if std_volume > 0:
+                    z_score = abs(total_shipments - mean_volume) / std_volume
+                    if z_score > 2.5:  # Significant deviation
+                        anomalies.append({
+                            'type': 'shipment_volume_anomaly',
+                            'severity': 'high' if z_score > 3.5 else 'medium',
+                            'date': logistics.get('date'),
+                            'total_shipments': total_shipments,
+                            'z_score': z_score,
+                            'description': f"Unusual shipment volume: {total_shipments} (z-score: {z_score:.2f})"
+                        })
         
         return anomalies
     

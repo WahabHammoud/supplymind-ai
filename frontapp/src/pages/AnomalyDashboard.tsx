@@ -6,9 +6,7 @@ import {
   UserGroupIcon,
   CurrencyDollarIcon,
   EyeIcon,
-  ClockIcon,
   CheckCircleIcon,
-  FunnelIcon,
   ArrowPathIcon,
   ArrowDownTrayIcon,
 } from '@heroicons/react/24/outline';
@@ -49,6 +47,17 @@ interface AnomalyData {
     inventory_anomalies: number;
     supplier_anomalies: number;
     price_anomalies: number;
+    logistics_anomalies: number;
+  };
+  data_sources?: {
+    demand_records: number;
+    inventory_items: number;
+    suppliers: number;
+    price_records: number;
+    logistics_records: number;
+  };
+  mongodb_stats?: {
+    [key: string]: number;
   };
 }
 
@@ -70,9 +79,11 @@ const AnomalyDashboard: React.FC = () => {
     try {
       setLoading(true);
       const response = await fetch('/api/ai/anomalies/');
+      
       if (!response.ok) {
-        throw new Error('Failed to fetch anomaly data');
+        throw new Error(`Failed to fetch anomaly data: ${response.status} ${response.statusText}`);
       }
+      
       const data = await response.json();
       setAnomalyData(data);
     } catch (err) {
@@ -90,26 +101,6 @@ const AnomalyDashboard: React.FC = () => {
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setSelectedAnomaly(null);
-  };
-
-  const getSeverityColor = (severity: string) => {
-    switch (severity) {
-      case 'critical': return 'bg-red-500 text-white';
-      case 'high': return 'bg-orange-500 text-white';
-      case 'medium': return 'bg-yellow-500 text-black';
-      case 'low': return 'bg-blue-500 text-white';
-      default: return 'bg-gray-500 text-white';
-    }
-  };
-
-  const getTypeIcon = (type: string) => {
-    switch (type) {
-      case 'demand_anomaly': return <ArrowTrendingUpIcon className="h-4 w-4" />;
-      case 'inventory_anomaly': return <CubeIcon className="h-4 w-4" />;
-      case 'supplier_anomaly': return <UserGroupIcon className="h-4 w-4" />;
-      case 'price_anomaly': return <CurrencyDollarIcon className="h-4 w-4" />;
-      default: return <ExclamationTriangleIcon className="h-4 w-4" />;
-    }
   };
 
   const filteredAnomalies = anomalyData?.anomalies?.filter(anomaly => {
@@ -373,7 +364,7 @@ const AnomalyDashboard: React.FC = () => {
           {activeTab === 'anomalies' && (
             <div className="space-y-4">
               {/* Filters */}
-              <div className="flex space-x-4 mb-6">
+              <div className="flex space-x-4 mb-6 items-center">
                 <select
                   value={selectedSeverity}
                   onChange={(e) => setSelectedSeverity(e.target.value)}
@@ -391,11 +382,25 @@ const AnomalyDashboard: React.FC = () => {
                   className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
                   <option value="all">All Types</option>
-                  <option value="demand_anomaly">Demand</option>
-                  <option value="inventory_anomaly">Inventory</option>
-                  <option value="supplier_anomaly">Supplier</option>
-                  <option value="price_anomaly">Price</option>
+                  <option value="stockout_risk">Stockout Risk</option>
+                  <option value="performance_anomaly">Performance</option>
+                  <option value="delivery_performance">Delivery Performance</option>
+                  <option value="delivery_delay">Delivery Delay</option>
+                  <option value="ml_anomaly">ML Anomaly</option>
+                  <option value="statistical_anomaly">Statistical</option>
                 </select>
+                <button
+                  onClick={() => {
+                    setSelectedSeverity('all');
+                    setSelectedType('all');
+                  }}
+                  className="px-3 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                >
+                  Clear Filters
+                </button>
+                <span className="text-sm text-gray-500">
+                  Showing {filteredAnomalies.length} of {anomalies.length} anomalies
+                </span>
               </div>
 
               {/* Anomalies List */}
