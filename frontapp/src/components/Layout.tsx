@@ -19,6 +19,7 @@ const Layout: React.FC = () => {
     { name: 'AI Copilot', href: '/copilot', icon: ChatBubbleLeftRightIcon },
     { name: 'Inventory', href: '/inventory', icon: CubeIcon },
     { name: 'Risk Analytics', href: '/risk', icon: ExclamationTriangleIcon },
+    { name: 'Anomaly Detection', href: '/anomalies', icon: ExclamationTriangleIcon },
     { name: 'Orders', href: '/orders/purchase', icon: ShoppingCartIcon },
   ];
 
@@ -45,6 +46,7 @@ const Layout: React.FC = () => {
               const isActive = location.pathname === item.href || 
                              (item.href === '/inventory' && location.pathname.startsWith('/inventory')) ||
                              (item.href === '/risk' && location.pathname.startsWith('/risk')) ||
+                             (item.href === '/anomalies' && location.pathname.startsWith('/anomalies')) ||
                              (item.href === '/orders/purchase' && location.pathname.startsWith('/orders'));
               
               return (
@@ -78,6 +80,7 @@ const Layout: React.FC = () => {
               const isActive = location.pathname === item.href || 
                              (item.href === '/inventory' && location.pathname.startsWith('/inventory')) ||
                              (item.href === '/risk' && location.pathname.startsWith('/risk')) ||
+                             (item.href === '/anomalies' && location.pathname.startsWith('/anomalies')) ||
                              (item.href === '/orders/purchase' && location.pathname.startsWith('/orders'));
               
               return (

@@ -12,6 +12,7 @@ import SupplierKPIs from './pages/Risk/SupplierKPIs';
 import PurchaseOrders from './pages/Orders/PurchaseOrders';
 import SalesOrders from './pages/Orders/SalesOrders';
 import Copilot from './pages/Copilot';
+import AnomalyDashboard from './pages/AnomalyDashboard';
 
 function App() {
   return (
@@ -22,6 +23,7 @@ function App() {
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="copilot" element={<Copilot />} />
+            <Route path="anomalies" element={<AnomalyDashboard />} />
             
             {/* Inventory Routes */}
             <Route path="inventory" element={<InventoryOverview />} />
