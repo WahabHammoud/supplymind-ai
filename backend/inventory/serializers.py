@@ -5,6 +5,10 @@ class ProductCategorySerializer(serializers.Serializer):
     name = serializers.CharField(max_length=255)
     description = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     parent_category_id = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    is_active = serializers.BooleanField(required=False, default=True)
+    tenant_id = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    created_at = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    updated_at = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
 
 class SupplierSerializer(serializers.Serializer):
@@ -18,6 +22,7 @@ class SupplierSerializer(serializers.Serializer):
 
 
 class ProductVariantSerializer(serializers.Serializer):
+    id = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     product_id = serializers.CharField()
     product_name = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     variant_name = serializers.CharField(max_length=255)
@@ -25,23 +30,28 @@ class ProductVariantSerializer(serializers.Serializer):
     price = serializers.FloatField(required=False, default=0)
     cost = serializers.FloatField(required=False, default=0)
     weight = serializers.FloatField(required=False, default=0)
-    dimensions = serializers.DictField(required=False)
-    attributes = serializers.DictField(required=False)
     is_active = serializers.BooleanField(required=False, default=True)
+    tenant_id = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    created_at = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    updated_at = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
 
 class ProductSerializer(serializers.Serializer):
+    id = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     name = serializers.CharField(max_length=255)
     description = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     sku = serializers.CharField(max_length=100)
     category_id = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     supplier_id = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     price = serializers.FloatField(required=False, default=0)
+    base_price = serializers.FloatField(required=False, default=0)
     cost = serializers.FloatField(required=False, default=0)
     weight = serializers.FloatField(required=False, default=0)
-    dimensions = serializers.DictField(required=False)
-    attributes = serializers.DictField(required=False)
+    dimensions = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     is_active = serializers.BooleanField(required=False, default=True)
+    tenant_id = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    created_at = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    updated_at = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
 
 class WarehouseSerializer(serializers.Serializer):

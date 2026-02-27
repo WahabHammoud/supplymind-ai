@@ -3,14 +3,36 @@ import { inventoryService } from '../../services/inventoryService';
 import { Supplier } from '../../types';
 import { PlusIcon, PencilIcon, TrashIcon } from '@heroicons/react/24/outline';
 
+type SupplierFormData = {
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  website: string;
+  is_active: boolean;
+};
+
+const resolveEmail = (supplier: any): string =>
+  supplier?.email ||
+  supplier?.contact_email ||
+  supplier?.metadata?.contact_email ||
+  supplier?.metadata?.email ||
+  '';
+
+const resolvePhone = (supplier: any): string =>
+  supplier?.phone ||
+  supplier?.contact_phone ||
+  supplier?.metadata?.contact_phone ||
+  supplier?.metadata?.phone ||
+  '';
+
 const Suppliers: React.FC = () => {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<SupplierFormData>({
     name: '',
-    contact_person: '',
     email: '',
     phone: '',
     address: '',
@@ -48,7 +70,6 @@ const Suppliers: React.FC = () => {
       setEditingSupplier(null);
       setFormData({
         name: '',
-        contact_person: '',
         email: '',
         phone: '',
         address: '',
@@ -64,9 +85,8 @@ const Suppliers: React.FC = () => {
     setEditingSupplier(supplier);
     setFormData({
       name: supplier.name,
-      contact_person: supplier.contact_person || '',
-      email: supplier.email || '',
-      phone: supplier.phone || '',
+      email: resolveEmail(supplier),
+      phone: resolvePhone(supplier),
       address: supplier.address || '',
       website: supplier.website || '',
       is_active: supplier.is_active,
@@ -118,7 +138,7 @@ const Suppliers: React.FC = () => {
                   Name
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Contact Person
+                  Country
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Email
@@ -141,13 +161,13 @@ const Suppliers: React.FC = () => {
                     {supplier.name}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {supplier.contact_person || '-'}
+                    {(supplier as any).country || '-'}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {supplier.email || '-'}
+                    {resolveEmail(supplier) || '-'}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {supplier.phone || '-'}
+                    {resolvePhone(supplier) || '-'}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
@@ -195,15 +215,6 @@ const Suppliers: React.FC = () => {
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   required
-                />
-              </div>
-              <div className="mb-4">
-                <label className="label">Contact Person</label>
-                <input
-                  type="text"
-                  className="input"
-                  value={formData.contact_person}
-                  onChange={(e) => setFormData({ ...formData, contact_person: e.target.value })}
                 />
               </div>
               <div className="mb-4">

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { dashboardService } from '../services/dashboardService';
+import { orderService } from '../services/dashboardService';
 import { inventoryService } from '../services/inventoryService';
 import { riskService } from '../services/riskService';
 import {
@@ -33,13 +33,13 @@ const Dashboard: React.FC = () => {
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
-        const [products, suppliers, warehouses, lowStock, risks, orders] = await Promise.all([
+        const [products, suppliers, warehouses, lowStock, risks, purchaseOrderAnalytics] = await Promise.all([
           inventoryService.getProducts(),
           inventoryService.getSuppliers(), 
           inventoryService.getWarehouses(),
           inventoryService.getLowStockItems(),
           riskService.getRiskEvents(),
-          dashboardService.getDashboardData(),
+          orderService.getPurchaseOrderAnalytics(),
         ]);
 
         // Handle paginated responses
@@ -54,7 +54,7 @@ const Dashboard: React.FC = () => {
           totalWarehouses: warehousesArray.length,
           lowStockItems: lowStock.length,
           activeRisks: risksArray.filter(r => r.status === 'OPEN' || r.status === 'INVESTIGATING').length,
-          pendingOrders: orders?.pending_orders || 0,
+          pendingOrders: purchaseOrderAnalytics?.pending_orders || 0,
         });
       } catch (error) {
         console.error('Error fetching dashboard data:', error);
