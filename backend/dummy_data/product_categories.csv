@@ -1,0 +1,16 @@
+id,name,description,parent_category_id,is_active,tenant_id,created_at,updated_at
+d4000001-0001-4eee-8eee-000000000001,Mechanical,Mechanical components and machinery,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z
+d4000001-0002-4eee-8eee-000000000002,Hardware,Hardware and fasteners,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z
+d4000001-0003-4eee-8eee-000000000003,Electronics,Electronic components and devices,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z
+d4000001-0004-4eee-8eee-000000000004,Raw Materials,Raw materials for manufacturing,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z
+d4000001-0005-4eee-8eee-000000000005,Textile,Textile and fabric materials,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z
+d4000001-0006-4eee-8eee-000000000006,PPE,Personal Protective Equipment,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z
+d4000001-0007-4eee-8eee-000000000007,Food Ingredients,Food ingredients and consumables,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z
+d4000001-0008-4eee-8eee-000000000008,Electrical,Electrical components and wiring,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z
+d4000001-0009-4eee-8eee-000000000009,Plumbing,Plumbing supplies and fixtures,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z
+d4000001-0010-4eee-8eee-000000000010,Robotics,Robotics and automation components,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z
+d4000001-0011-4eee-8eee-000000000011,Pneumatics,Pneumatic components and systems,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z
+d4000001-0012-4eee-8eee-000000000012,Chemicals,Chemicals and solvents,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z
+d4000001-0013-4eee-8eee-000000000013,Packaging,Packaging materials and supplies,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z
+d4000001-0014-4eee-8eee-000000000014,Tools,Tools and equipment,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z
+d4000001-0015-4eee-8eee-000000000015,IT Infrastructure,IT and networking equipment,,true,f47ac10b-58cc-4372-a567-0e02b2c3d479,2025-01-10T08:00:00Z,2025-01-10T08:00:00Z

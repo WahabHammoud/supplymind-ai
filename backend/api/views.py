@@ -353,7 +353,7 @@ def anomaly_detection(request):
         
         # Convert any remaining numpy types for JSON serialization
         result = AnomalyUtils.convert_numpy_types({
-            'anomalies': prioritized_anomalies[:20],  # Return top 20
+            'anomalies': prioritized_anomalies[:200],  # Return broader set for UI filtering
             'summary': {
                 'detection_summary': summary,
                 'insights': utils_summary,
@@ -511,42 +511,57 @@ def anomaly_statistics(request):
         }
         
         if db is not None:
-            # Get recent anomaly detections
-            recent_detections = list(db.anomaly_detections.find(
-                {'created_at': {'$gte': (timezone.now() - timezone.timedelta(days=30)).isoformat()}},
-                {'_id': 0, 'created_at': 1, 'result.total_anomalies': 1}
-            ).sort('created_at', -1).limit(10))
-            
-            statistics['recent_detections'] = recent_detections
-            
-            # Aggregate anomaly counts by date
-            pipeline = [
-                {
-                    '$match': {
-                        'created_at': {'$gte': (timezone.now() - timezone.timedelta(days=30)).isoformat()}
+            window_start = timezone.now() - timezone.timedelta(days=30)
+            docs = list(
+                db.anomaly_detections.find(
+                    {},
+                    {
+                        "_id": 0,
+                        "created_at": 1,
+                        "total_anomalies": 1,
+                        "result.total_anomalies": 1,
+                        "result.anomalies": 1,
+                    },
+                )
+            )
+
+            recent_detections = []
+            daily_rollup = {}
+            for doc in docs:
+                created_at = doc.get("created_at")
+                if not created_at:
+                    continue
+                try:
+                    created_dt = timezone.datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
+                except Exception:
+                    continue
+
+                if created_dt.tzinfo is None:
+                    created_dt = timezone.make_aware(created_dt, timezone.utc)
+                if created_dt < window_start:
+                    continue
+
+                total_anomalies = (
+                    doc.get("total_anomalies")
+                    or (doc.get("result") or {}).get("total_anomalies")
+                    or len((doc.get("result") or {}).get("anomalies") or [])
+                )
+                recent_detections.append(
+                    {
+                        "created_at": created_dt.isoformat(),
+                        "total_anomalies": int(total_anomalies or 0),
                     }
-                },
-                {
-                    '$group': {
-                        '_id': {
-                            '$dateToString': {
-                                'format': '%Y-%m-%d',
-                                'date': {
-                                    '$dateFromString': {
-                                        'dateString': '$created_at',
-                                        'format': '%Y-%m-%dT%H:%M:%S.%fZ'
-                                    }
-                                }
-                            }
-                        },
-                        'total_anomalies': {'$sum': '$result.total_anomalies'},
-                        'detection_count': {'$sum': 1}
-                    }
-                },
-                {'$sort': {'_id': 1}}
-            ]
-            
-            trend_data = list(db.anomaly_detections.aggregate(pipeline))
+                )
+
+                day_key = created_dt.date().isoformat()
+                bucket = daily_rollup.setdefault(day_key, {"_id": day_key, "total_anomalies": 0, "detection_count": 0})
+                bucket["total_anomalies"] += int(total_anomalies or 0)
+                bucket["detection_count"] += 1
+
+            recent_detections = sorted(recent_detections, key=lambda x: x["created_at"], reverse=True)[:10]
+            statistics["recent_detections"] = recent_detections
+
+            trend_data = [daily_rollup[k] for k in sorted(daily_rollup.keys())]
             statistics['trend_data'] = {
                 'daily_counts': trend_data,
                 'total_detections': len(trend_data),

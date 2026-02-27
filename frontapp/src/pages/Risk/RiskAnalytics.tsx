@@ -13,7 +13,6 @@ const RiskAnalytics: React.FC = () => {
   const [mitigations, setMitigations] = useState<RiskMitigation[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedRisk, setSelectedRisk] = useState<RiskEvent | null>(null);
-  const [showModal, setShowModal] = useState(false);
 
   useEffect(() => {
     fetchData();
@@ -78,10 +77,7 @@ const RiskAnalytics: React.FC = () => {
           <h1 className="text-2xl font-bold text-gray-900">Risk Analytics</h1>
           <p className="text-gray-600">Monitor and manage supply chain risks</p>
         </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="btn btn-primary flex items-center"
-        >
+        <button className="btn btn-primary flex items-center">
           <PlusIcon className="h-4 w-4 mr-2" />
           Report Risk
         </button>

@@ -33,11 +33,120 @@ def _oid(value):
         return None
 
 
+def _lookup_query(value):
+    raw = str(value)
+    clauses = [{"id": raw}, {"external_id": raw}, {"_id": raw}]
+    oid = _oid(raw)
+    if oid is not None:
+        clauses.append({"_id": oid})
+    return {"$or": clauses}
+
+
+def _risk_type_from_category(category):
+    key = str(category or "").strip().lower()
+    mapping = {
+        "delivery": "LOGISTICS",
+        "logistics": "LOGISTICS",
+        "financial": "FINANCIAL",
+        "geopolitical": "COMPLIANCE",
+        "regulatory": "COMPLIANCE",
+        "compliance": "COMPLIANCE",
+        "environmental": "ENVIRONMENTAL",
+        "demand": "DEMAND",
+    }
+    return mapping.get(key, "OPERATIONAL")
+
+
+def _risk_status(value):
+    raw = str(value or "").strip().upper()
+    mapping = {
+        "OPEN": "OPEN",
+        "INVESTIGATING": "INVESTIGATING",
+        "MITIGATING": "MITIGATING",
+        "RESOLVED": "RESOLVED",
+        "CLOSED": "CLOSED",
+        "": "OPEN",
+    }
+    return mapping.get(raw, "OPEN")
+
+
+def _kpi_period_bounds(doc):
+    period_end = doc.get("period_end") or _date_only(doc.get("period")) or _date_only(doc.get("created_at")) or ""
+    if period_end and len(period_end) >= 7:
+        period_start = f"{period_end[:7]}-01"
+    else:
+        period_start = doc.get("period_start") or ""
+    return period_start, period_end
+
+
+def _date_only(value):
+    if not value:
+        return None
+    parsed = _parse_dt(value)
+    return parsed.date().isoformat() if parsed else None
+
+
+def _normalize_risk_event(out):
+    out["title"] = out.get("title") or out.get("event_type") or f"{str(out.get('category') or 'Operational').title()} risk"
+    out["risk_type"] = out.get("risk_type") or _risk_type_from_category(out.get("category"))
+    out["severity"] = str(out.get("severity") or "MEDIUM").upper()
+    out["status"] = _risk_status(out.get("status"))
+    out["impact_score"] = _amount(out.get("impact_score", out.get("impact")))
+    out["probability"] = _amount(out.get("probability"))
+    out["risk_score"] = round(
+        _amount(out.get("risk_score", out["probability"] * out["impact_score"])),
+        4,
+    )
+    if "product_id" not in out:
+        out["product_id"] = out.get("item_id", "")
+    out["detected_at"] = out.get("detected_at") or out.get("created_at")
+    return out
+
+
+def _normalize_supplier_kpi(out):
+    period_start, period_end = _kpi_period_bounds(out)
+
+    if "kpi_type" not in out:
+        total_orders = _amount(out.get("total_orders"))
+        on_time_orders = _amount(out.get("on_time_orders"))
+        on_time_rate = (on_time_orders / total_orders) if total_orders > 0 else _amount(out.get("on_time_delivery_rate"))
+        out["kpi_type"] = "on_time_delivery_rate"
+        out["value"] = round(on_time_rate, 4)
+        out["target_value"] = 0.95
+        out["unit"] = "%"
+    else:
+        out["value"] = _amount(out.get("value"))
+        out["target_value"] = _amount(out.get("target_value")) if out.get("target_value") is not None else None
+        out["unit"] = out.get("unit") or "%"
+
+    out["period_start"] = period_start
+    out["period_end"] = period_end
+    if out.get("target_value") and out.get("target_value") > 0:
+        out["performance_ratio"] = round(out["value"] / out["target_value"], 4)
+    else:
+        out["performance_ratio"] = out.get("performance_ratio")
+    out["trend"] = out.get("trend") or "stable"
+    return out
+
+
 def _doc(doc):
     if not doc:
         return None
     out = dict(doc)
-    out["id"] = str(out.pop("_id"))
+    mongo_id = out.pop("_id", None)
+    out["id"] = str(out.get("id") or out.get("external_id") or mongo_id or "")
+
+    if (
+        "risk_type" in out
+        or "event_type" in out
+        or ("severity" in out and "description" in out and "probability" in out)
+    ):
+        out = _normalize_risk_event(out)
+    elif "supplier_id" in out and (
+        "kpi_type" in out or "total_orders" in out or "on_time_orders" in out or "value" in out
+    ):
+        out = _normalize_supplier_kpi(out)
+
     return out
 
 
@@ -86,10 +195,9 @@ class BaseMongoViewSet(viewsets.ViewSet):
         collection = self._collection()
         if collection is None:
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        obj_id = _oid(pk)
-        if obj_id is None:
+        if not pk:
             return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
-        found = collection.find_one({"_id": obj_id})
+        found = collection.find_one(_lookup_query(pk))
         if not found:
             return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
         return Response(_doc(found))
@@ -118,15 +226,14 @@ class BaseMongoViewSet(viewsets.ViewSet):
         collection = self._collection()
         if collection is None:
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        obj_id = _oid(pk)
-        if obj_id is None:
+        if not pk:
             return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
         serializer = self.serializer_class(data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
         changes = dict(serializer.validated_data)
         changes["updated_at"] = _now()
         updated = collection.find_one_and_update(
-            {"_id": obj_id},
+            _lookup_query(pk),
             {"$set": changes},
             return_document=ReturnDocument.AFTER,
         )
@@ -138,10 +245,9 @@ class BaseMongoViewSet(viewsets.ViewSet):
         collection = self._collection()
         if collection is None:
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        obj_id = _oid(pk)
-        if obj_id is None:
+        if not pk:
             return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
-        result = collection.delete_one({"_id": obj_id})
+        result = collection.delete_one(_lookup_query(pk))
         if result.deleted_count == 0:
             return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -170,13 +276,13 @@ class RiskEventViewSet(BaseMongoViewSet):
         if collection is None:
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
-        query = {}
+        docs = [_doc(d) for d in collection.find()]
         if data["entity_type"] != "global" and data.get("entity_id"):
-            query[f"{data['entity_type']}_id"] = data["entity_id"]
+            field = f"{data['entity_type']}_id"
+            docs = [d for d in docs if str(d.get(field, "")) == str(data["entity_id"])]
         if data.get("risk_types"):
-            query["risk_type"] = {"$in": data["risk_types"]}
-
-        docs = list(collection.find(query))
+            allowed = {str(t).upper() for t in data["risk_types"]}
+            docs = [d for d in docs if str(d.get("risk_type", "")).upper() in allowed]
         count = len(docs)
         avg_score = (sum(_amount(d.get("risk_score")) for d in docs) / count) if count else 0.0
         score = min(100.0, (avg_score * 10.0) + (count ** 0.5) * 5)
@@ -193,17 +299,16 @@ class RiskEventViewSet(BaseMongoViewSet):
     @action(detail=True, methods=["post"], url_path="calculate-score")
     def calculate_score(self, request, pk=None):
         collection = self._collection()
-        obj_id = _oid(pk)
         if collection is None:
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        if obj_id is None:
+        if not pk:
             return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
-        event = collection.find_one({"_id": obj_id})
+        event = collection.find_one(_lookup_query(pk))
         if not event:
             return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-        risk_score = round(_amount(event.get("probability")) * _amount(event.get("impact_score")), 4)
+        risk_score = round(_amount(event.get("probability")) * _amount(event.get("impact_score", event.get("impact"))), 4)
         updated = collection.find_one_and_update(
-            {"_id": obj_id},
+            _lookup_query(pk),
             {"$set": {"risk_score": risk_score, "updated_at": _now()}},
             return_document=ReturnDocument.AFTER,
         )
@@ -347,10 +452,10 @@ class AnalyticsViewSet(viewsets.ViewSet):
         if cols is None:
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
-        risk_docs = list(cols["risk"].find())
-        anomaly_docs = list(cols["anomaly"].find())
-        kpi_docs = list(cols["kpi"].find())
-        mitigation_docs = list(cols["mitigation"].find())
+        risk_docs = [_doc(d) for d in cols["risk"].find()]
+        anomaly_docs = [_doc(d) for d in cols["anomaly"].find()]
+        kpi_docs = [_doc(d) for d in cols["kpi"].find()]
+        mitigation_docs = [_doc(d) for d in cols["mitigation"].find()]
 
         since = self._since(p["time_period"])
         if since:
@@ -441,10 +546,10 @@ class AnalyticsViewSet(viewsets.ViewSet):
         cols = self._collections()
         if cols is None:
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        risk_docs = list(cols["risk"].find())
-        anomaly_docs = list(cols["anomaly"].find())
-        mitigation_docs = list(cols["mitigation"].find())
-        kpi_docs = list(cols["kpi"].find())
+        risk_docs = [_doc(d) for d in cols["risk"].find()]
+        anomaly_docs = [_doc(d) for d in cols["anomaly"].find()]
+        mitigation_docs = [_doc(d) for d in cols["mitigation"].find()]
+        kpi_docs = [_doc(d) for d in cols["kpi"].find()]
 
         total_risk = len(risk_docs)
         high_sev = sum(1 for d in risk_docs if d.get("severity") in ["HIGH", "CRITICAL"])

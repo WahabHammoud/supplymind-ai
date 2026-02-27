@@ -219,16 +219,27 @@ export const riskService = {
   },
 
   queryAnalytics: async (query: {
-    query_type: 'risk_summary' | 'supplier_performance' | 'anomaly_patterns' | 'mitigation_effectiveness' | 'custom';
-    parameters?: Record<string, any>;
-    filters?: Record<string, any>;
-    aggregation?: {
-      group_by?: string[];
-      metrics?: string[];
-      time_period?: string;
-    };
+    metric:
+      | 'risk_events_count'
+      | 'risk_score_avg'
+      | 'supplier_performance'
+      | 'anomaly_detection_count'
+      | 'mitigation_effectiveness'
+      | 'trend_analysis'
+      | 'risk_distribution';
+    entity_type?: 'supplier' | 'product' | 'order' | 'global';
+    entity_id?: string;
+    time_period?: '7d' | '30d' | '90d' | '180d' | '365d' | 'all';
+    aggregation?: 'day' | 'week' | 'month' | 'quarter';
   }): Promise<any> => {
-    const response = await api.post('/risk-analytics/analytics/query/', query);
+    const payload = {
+      metric: query.metric,
+      entity_type: query.entity_type ?? 'global',
+      entity_id: query.entity_id ?? '',
+      time_period: query.time_period ?? '30d',
+      aggregation: query.aggregation ?? 'day',
+    };
+    const response = await api.post('/risk-analytics/analytics/query/', payload);
     return response.data;
   },
 };

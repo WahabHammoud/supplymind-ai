@@ -1,11 +1,38 @@
 import React, { useState, useEffect } from 'react';
 import { orderService } from '../../services/dashboardService';
+import { inventoryService } from '../../services/inventoryService';
 import { PlusIcon, EyeIcon, CheckIcon, XMarkIcon, TruckIcon } from '@heroicons/react/24/outline';
+
+type PurchaseOrderFormData = {
+  supplier_id: string;
+  product_id: string;
+  quantity: string;
+  unit_cost: string;
+  order_date: string;
+  delivery_date: string;
+  total_amount: string;
+  notes: string;
+};
 
 const PurchaseOrders: React.FC = () => {
   const [orders, setOrders] = useState<any[]>([]);
+  const [supplierMap, setSupplierMap] = useState<Record<string, string>>({});
+  const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string }>>([]);
+  const [products, setProducts] = useState<Array<{ id: string; name: string; sku?: string; supplier_id?: string; cost?: number }>>([]);
   const [loading, setLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createForm, setCreateForm] = useState<PurchaseOrderFormData>({
+    supplier_id: '',
+    product_id: '',
+    quantity: '1',
+    unit_cost: '',
+    order_date: new Date().toISOString().slice(0, 10),
+    delivery_date: '',
+    total_amount: '',
+    notes: '',
+  });
 
   useEffect(() => {
     fetchOrders();
@@ -13,13 +40,51 @@ const PurchaseOrders: React.FC = () => {
 
   const fetchOrders = async () => {
     try {
-      const data = await orderService.getPurchaseOrders();
+      const [ordersData, suppliersData] = await Promise.all([
+        orderService.getPurchaseOrders(),
+        inventoryService.getSuppliers(),
+      ]);
+      const productsData = await inventoryService.getProducts({ page_size: 500 });
+      const suppliersArray = Array.isArray(suppliersData) ? suppliersData : suppliersData.results || [];
+      const productsArray = Array.isArray(productsData) ? productsData : productsData.results || [];
+      const nextSupplierMap: Record<string, string> = {};
+      for (const supplier of suppliersArray) {
+        if (supplier?.id && supplier?.name) {
+          nextSupplierMap[String(supplier.id)] = String(supplier.name);
+        }
+      }
+      setSuppliers(
+        suppliersArray
+          .filter((supplier: any) => supplier?.id && supplier?.name)
+          .map((supplier: any) => ({ id: String(supplier.id), name: String(supplier.name) }))
+      );
+      setProducts(
+        productsArray
+          .filter((product: any) => product?.id && product?.name)
+          .map((product: any) => ({
+            id: String(product.id),
+            name: String(product.name),
+            sku: product.sku ? String(product.sku) : undefined,
+            supplier_id: product.supplier_id ? String(product.supplier_id) : undefined,
+            cost: typeof product.cost === 'number' ? product.cost : Number(product.cost || 0),
+          }))
+      );
+      setSupplierMap(nextSupplierMap);
+      const data = ordersData;
       setOrders(data);
     } catch (error) {
       console.error('Error fetching purchase orders:', error);
     } finally {
       setLoading(false);
     }
+  };
+
+  const resolveSupplierName = (order: any) => {
+    if (order?.supplier_name) return order.supplier_name;
+    if (order?.supplier && !String(order.supplier).includes('-')) return order.supplier;
+    if (order?.supplier_id && supplierMap[order.supplier_id]) return supplierMap[order.supplier_id];
+    if (order?.supplier && supplierMap[order.supplier]) return supplierMap[order.supplier];
+    return order?.supplier || order?.supplier_id || 'N/A';
   };
 
   const getStatusColor = (status: string) => {
@@ -59,6 +124,62 @@ const PurchaseOrders: React.FC = () => {
     }
   };
 
+  const handleCreateOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const quantity = Number(createForm.quantity);
+    const unitCost = Number(createForm.unit_cost);
+    const totalAmount = Number(createForm.total_amount);
+    if (
+      !createForm.order_date ||
+      !createForm.product_id ||
+      Number.isNaN(quantity) ||
+      quantity <= 0 ||
+      Number.isNaN(unitCost) ||
+      unitCost < 0 ||
+      Number.isNaN(totalAmount) ||
+      totalAmount <= 0
+    ) {
+      return;
+    }
+
+    const selectedProduct = products.find((p) => p.id === createForm.product_id);
+    const supplierId = createForm.supplier_id || selectedProduct?.supplier_id || undefined;
+
+    setCreating(true);
+    try {
+      await orderService.createPurchaseOrder({
+        supplier_id: supplierId,
+        product_id: createForm.product_id,
+        product_sku: selectedProduct?.sku || undefined,
+        product_name: selectedProduct?.name || undefined,
+        quantity,
+        unit_cost: unitCost,
+        subtotal: roundCurrency(quantity * unitCost),
+        order_date: createForm.order_date,
+        delivery_date: createForm.delivery_date || undefined,
+        total_amount: totalAmount,
+        currency: 'USD',
+        notes: createForm.notes || undefined,
+      });
+      setShowCreateModal(false);
+      setCreateForm({
+        supplier_id: '',
+        product_id: '',
+        quantity: '1',
+        unit_cost: '',
+        order_date: new Date().toISOString().slice(0, 10),
+        delivery_date: '',
+        total_amount: '',
+        notes: '',
+      });
+      fetchOrders();
+    } catch (error) {
+      console.error('Error creating purchase order:', error);
+    } finally {
+      setCreating(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -74,7 +195,10 @@ const PurchaseOrders: React.FC = () => {
           <h1 className="text-2xl font-bold text-gray-900">Purchase Orders</h1>
           <p className="text-gray-600">Manage purchase orders with suppliers</p>
         </div>
-        <button className="btn btn-primary flex items-center">
+        <button
+          className="btn btn-primary flex items-center"
+          onClick={() => setShowCreateModal(true)}
+        >
           <PlusIcon className="h-4 w-4 mr-2" />
           Create Order
         </button>
@@ -113,7 +237,7 @@ const PurchaseOrders: React.FC = () => {
                     {order.id}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {order.supplier || 'N/A'}
+                    {resolveSupplierName(order)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     ${order.total_amount ? order.total_amount.toFixed(2) : 'N/A'}
@@ -175,7 +299,7 @@ const PurchaseOrders: React.FC = () => {
                 <span className="font-medium">Order ID:</span> {selectedOrder.id}
               </div>
               <div>
-                <span className="font-medium">Supplier:</span> {selectedOrder.supplier || 'N/A'}
+                <span className="font-medium">Supplier:</span> {resolveSupplierName(selectedOrder)}
               </div>
               <div>
                 <span className="font-medium">Total Amount:</span> ${selectedOrder.total_amount ? selectedOrder.total_amount.toFixed(2) : 'N/A'}
@@ -203,8 +327,176 @@ const PurchaseOrders: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Create Order Modal */}
+      {showCreateModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-full max-w-md shadow-lg rounded-md bg-white">
+            <h3 className="text-lg font-bold text-gray-900 mb-4">Create Purchase Order</h3>
+            <form onSubmit={handleCreateOrder} className="space-y-4">
+              <div>
+                <label className="label">Supplier</label>
+                <select
+                  className="input"
+                  value={createForm.supplier_id}
+                  onChange={(e) => {
+                    const supplier_id = e.target.value;
+                    const keepCurrentProduct = !createForm.product_id
+                      || products.some((p) => p.id === createForm.product_id && (!supplier_id || p.supplier_id === supplier_id));
+                    setCreateForm({
+                      ...createForm,
+                      supplier_id,
+                      product_id: keepCurrentProduct ? createForm.product_id : '',
+                    });
+                  }}
+                >
+                  <option value="">Select supplier (optional)</option>
+                  {suppliers.map((supplier) => (
+                    <option key={supplier.id} value={supplier.id}>
+                      {supplier.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label">Product</label>
+                <select
+                  className="input"
+                  value={createForm.product_id}
+                  onChange={(e) => {
+                    const productId = e.target.value;
+                    const selectedProduct = products.find((p) => p.id === productId);
+                    const nextSupplierId =
+                      createForm.supplier_id || selectedProduct?.supplier_id || '';
+                    const nextUnitCost =
+                      selectedProduct && Number.isFinite(selectedProduct.cost)
+                        ? String(selectedProduct.cost ?? '')
+                        : createForm.unit_cost;
+                    const quantity = Number(createForm.quantity || 0);
+                    const unitCost = Number(nextUnitCost || 0);
+                    const nextTotal =
+                      quantity > 0 && unitCost >= 0 ? String(roundCurrency(quantity * unitCost)) : createForm.total_amount;
+                    setCreateForm({
+                      ...createForm,
+                      product_id: productId,
+                      supplier_id: nextSupplierId,
+                      unit_cost: nextUnitCost,
+                      total_amount: nextTotal,
+                    });
+                  }}
+                  required
+                >
+                  <option value="">Select product</option>
+                  {products
+                    .filter((product) => !createForm.supplier_id || product.supplier_id === createForm.supplier_id)
+                    .map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {product.sku ? `${product.sku} - ${product.name}` : product.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="label">Quantity</label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    className="input"
+                    value={createForm.quantity}
+                    onChange={(e) => {
+                      const quantity = e.target.value;
+                      const unitCost = Number(createForm.unit_cost || 0);
+                      const nextQuantity = Number(quantity || 0);
+                      const nextTotal =
+                        nextQuantity > 0 && unitCost >= 0 ? String(roundCurrency(nextQuantity * unitCost)) : '';
+                      setCreateForm({ ...createForm, quantity, total_amount: nextTotal });
+                    }}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="label">Unit Cost</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="input"
+                    value={createForm.unit_cost}
+                    onChange={(e) => {
+                      const unit_cost = e.target.value;
+                      const quantity = Number(createForm.quantity || 0);
+                      const nextUnitCost = Number(unit_cost || 0);
+                      const nextTotal =
+                        quantity > 0 && nextUnitCost >= 0 ? String(roundCurrency(quantity * nextUnitCost)) : '';
+                      setCreateForm({ ...createForm, unit_cost, total_amount: nextTotal });
+                    }}
+                    required
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="label">Order Date</label>
+                <input
+                  type="date"
+                  className="input"
+                  value={createForm.order_date}
+                  onChange={(e) => setCreateForm({ ...createForm, order_date: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="label">Delivery Date</label>
+                <input
+                  type="date"
+                  className="input"
+                  value={createForm.delivery_date}
+                  onChange={(e) => setCreateForm({ ...createForm, delivery_date: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="label">Total Amount</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  className="input"
+                  value={createForm.total_amount}
+                  onChange={(e) => setCreateForm({ ...createForm, total_amount: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="label">Notes</label>
+                <textarea
+                  className="input"
+                  rows={3}
+                  value={createForm.notes}
+                  onChange={(e) => setCreateForm({ ...createForm, notes: e.target.value })}
+                />
+              </div>
+              <div className="flex justify-end space-x-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="btn btn-secondary"
+                  disabled={creating}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={creating}>
+                  {creating ? 'Creating...' : 'Create'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+
+const roundCurrency = (value: number) => Math.round(value * 100) / 100;
 
 export default PurchaseOrders;

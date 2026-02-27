@@ -75,6 +75,17 @@ const AnomalyDashboard: React.FC = () => {
     fetchAnomalyData();
   }, []);
 
+  const normalizeValue = (value: string | undefined | null): string =>
+    String(value || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '_');
+
+  const formatTypeLabel = (type: string): string =>
+    type
+      .replace(/_/g, ' ')
+      .replace(/\b\w/g, (char) => char.toUpperCase());
+
   const fetchAnomalyData = async () => {
     try {
       setLoading(true);
@@ -103,11 +114,25 @@ const AnomalyDashboard: React.FC = () => {
     setSelectedAnomaly(null);
   };
 
-  const filteredAnomalies = anomalyData?.anomalies?.filter(anomaly => {
-    if (selectedSeverity !== 'all' && anomaly.severity !== selectedSeverity) return false;
-    if (selectedType !== 'all' && anomaly.type !== selectedType) return false;
-    return true;
-  }) || [];
+  const severityOptions = ['critical', 'high', 'medium', 'low'];
+  const summaryTypeKeys = Object.keys(
+    anomalyData?.summary?.detection_summary?.by_type || {}
+  ).map((type) => normalizeValue(type));
+
+  const anomalyTypeKeys = (anomalyData?.anomalies || [])
+    .map((anomaly) => normalizeValue(anomaly.type))
+    .filter(Boolean);
+
+  const typeOptions = Array.from(new Set([...summaryTypeKeys, ...anomalyTypeKeys])).sort();
+
+  const filteredAnomalies =
+    anomalyData?.anomalies?.filter((anomaly) => {
+      const anomalySeverity = normalizeValue(anomaly.severity);
+      const anomalyType = normalizeValue(anomaly.type);
+      if (selectedSeverity !== 'all' && anomalySeverity !== selectedSeverity) return false;
+      if (selectedType !== 'all' && anomalyType !== selectedType) return false;
+      return true;
+    }) || [];
 
   if (loading) {
     return (
@@ -147,8 +172,9 @@ const AnomalyDashboard: React.FC = () => {
   }
 
   const { anomalies, summary, detection_types } = anomalyData;
-  const criticalCount = anomalies.filter(a => a.severity === 'critical').length;
-  const highCount = anomalies.filter(a => a.severity === 'high').length;
+  const totalAnomalies = anomalies.length || 1;
+  const criticalCount = anomalies.filter((a) => normalizeValue(a.severity) === 'critical').length;
+  const highCount = anomalies.filter((a) => normalizeValue(a.severity) === 'high').length;
 
   return (
     <div className="space-y-6">
@@ -267,7 +293,7 @@ const AnomalyDashboard: React.FC = () => {
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div 
                 className="bg-indigo-600 h-2 rounded-full" 
-                style={{ width: `${(detection_types.demand_anomalies / anomalies.length) * 100}%` }}
+                style={{ width: `${(detection_types.demand_anomalies / totalAnomalies) * 100}%` }}
               ></div>
             </div>
           </div>
@@ -289,7 +315,7 @@ const AnomalyDashboard: React.FC = () => {
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div 
                 className="bg-indigo-600 h-2 rounded-full" 
-                style={{ width: `${(detection_types.inventory_anomalies / anomalies.length) * 100}%` }}
+                style={{ width: `${(detection_types.inventory_anomalies / totalAnomalies) * 100}%` }}
               ></div>
             </div>
           </div>
@@ -311,7 +337,7 @@ const AnomalyDashboard: React.FC = () => {
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div 
                 className="bg-indigo-600 h-2 rounded-full" 
-                style={{ width: `${(detection_types.supplier_anomalies / anomalies.length) * 100}%` }}
+                style={{ width: `${(detection_types.supplier_anomalies / totalAnomalies) * 100}%` }}
               ></div>
             </div>
           </div>
@@ -333,7 +359,7 @@ const AnomalyDashboard: React.FC = () => {
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div 
                 className="bg-indigo-600 h-2 rounded-full" 
-                style={{ width: `${(detection_types.price_anomalies / anomalies.length) * 100}%` }}
+                style={{ width: `${(detection_types.price_anomalies / totalAnomalies) * 100}%` }}
               ></div>
             </div>
           </div>
@@ -371,10 +397,11 @@ const AnomalyDashboard: React.FC = () => {
                   className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
                   <option value="all">All Severities</option>
-                  <option value="critical">Critical</option>
-                  <option value="high">High</option>
-                  <option value="medium">Medium</option>
-                  <option value="low">Low</option>
+                  {severityOptions.map((severity) => (
+                    <option key={severity} value={severity}>
+                      {formatTypeLabel(severity)}
+                    </option>
+                  ))}
                 </select>
                 <select
                   value={selectedType}
@@ -382,12 +409,11 @@ const AnomalyDashboard: React.FC = () => {
                   className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
                   <option value="all">All Types</option>
-                  <option value="stockout_risk">Stockout Risk</option>
-                  <option value="performance_anomaly">Performance</option>
-                  <option value="delivery_performance">Delivery Performance</option>
-                  <option value="delivery_delay">Delivery Delay</option>
-                  <option value="ml_anomaly">ML Anomaly</option>
-                  <option value="statistical_anomaly">Statistical</option>
+                  {typeOptions.map((type) => (
+                    <option key={type} value={type}>
+                      {formatTypeLabel(type)}
+                    </option>
+                  ))}
                 </select>
                 <button
                   onClick={() => {
