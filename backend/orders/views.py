@@ -31,11 +31,94 @@ def _to_object_id(value):
         return None
 
 
-def _serialize(doc):
+def _lookup_query(value):
+    raw = str(value)
+    clauses = [{"id": raw}, {"external_id": raw}, {"_id": raw}]
+    oid = _to_object_id(raw)
+    if oid is not None:
+        clauses.append({"_id": oid})
+    return {"$or": clauses}
+
+
+def _normalize_po_status(value):
+    status = str(value or "").strip().lower()
+    mapping = {
+        "pending": "pending",
+        "submitted": "pending",
+        "draft": "pending",
+        "approved": "approved",
+        "confirmed": "approved",
+        "partially_received": "approved",
+        "delivered": "delivered",
+        "received": "delivered",
+        "cancelled": "cancelled",
+    }
+    return mapping.get(status, "pending")
+
+
+def _normalize_so_status(value):
+    status = str(value or "").strip().lower()
+    mapping = {
+        "pending": "pending",
+        "submitted": "pending",
+        "draft": "pending",
+        "confirmed": "confirmed",
+        "shipped": "shipped",
+        "delivered": "delivered",
+        "invoiced": "delivered",
+        "cancelled": "cancelled",
+    }
+    return mapping.get(status, "pending")
+
+
+def _date_only(value):
+    parsed = _parse_iso_date(value)
+    return parsed.isoformat() if parsed else None
+
+
+def _serialize(doc, collection_name):
     if not doc:
         return None
     out = dict(doc)
-    out["id"] = str(out.pop("_id"))
+    mongo_id = out.pop("_id", None)
+    out["id"] = str(out.get("id") or out.get("external_id") or mongo_id or "")
+
+    if collection_name == "purchase_orders":
+        normalized_status = _normalize_po_status(out.get("status"))
+        out["status"] = normalized_status.upper()
+        out["status_code"] = normalized_status
+        out["total_amount"] = _amount(out.get("total_amount", out.get("total")))
+        out.setdefault("total", out["total_amount"])
+        out["order_date"] = out.get("order_date") or _date_only(out.get("created_at")) or ""
+        out["delivery_date"] = (
+            out.get("delivery_date")
+            or _date_only(out.get("expected_receipt_at"))
+            or _date_only(out.get("promised_date"))
+            or ""
+        )
+        out["supplier_name"] = out.get("supplier_name") or out.get("supplier") or out.get("supplier_id", "")
+        out["supplier"] = out["supplier_name"]
+        out["created_date"] = out.get("created_at")
+        out = _strip_legacy_line_item_fields(out)
+
+    if collection_name == "sales_orders":
+        normalized_status = _normalize_so_status(out.get("status"))
+        out["status"] = normalized_status.upper()
+        out["status_code"] = normalized_status
+        out["total_amount"] = _amount(out.get("total_amount", out.get("total")))
+        out.setdefault("total", out["total_amount"])
+        out["order_date"] = out.get("order_date") or _date_only(out.get("created_at")) or ""
+        out["delivery_date"] = (
+            out.get("delivery_date")
+            or _date_only(out.get("promised_ship_at"))
+            or _date_only(out.get("promised_date"))
+            or ""
+        )
+        out["customer_name"] = out.get("customer_name") or out.get("customer") or out.get("customer_id", "")
+        out["customer"] = out["customer_name"]
+        out["created_date"] = out.get("created_at")
+        out = _strip_legacy_line_item_fields(out)
+
     return out
 
 
@@ -55,9 +138,31 @@ def _amount(value):
         return 0.0
 
 
+def _is_blank(value):
+    return value is None or (isinstance(value, str) and value.strip() == "")
+
+
+def _strip_legacy_line_item_fields(out):
+    # Keep order API payload aligned with CSV order-level schema.
+    if _is_blank(out.get("item_id")):
+        out.pop("item_id", None)
+    if out.get("quantity") in (None, "", 0, 0.0):
+        out.pop("quantity", None)
+    if out.get("unit_price") in (None, "", 0, 0.0):
+        out.pop("unit_price", None)
+    if _is_blank(out.get("promised_date")):
+        out.pop("promised_date", None)
+    return out
+
+
 def _monthly_date_filter(docs):
     today = datetime.utcnow().date()
-    return [d for d in docs if (_parse_iso_date(d.get("order_date")) and _parse_iso_date(d.get("order_date")).month == today.month and _parse_iso_date(d.get("order_date")).year == today.year)]
+    filtered = []
+    for d in docs:
+        dt = _parse_iso_date(d.get("order_date") or d.get("created_at"))
+        if dt and dt.month == today.month and dt.year == today.year:
+            filtered.append(d)
+    return filtered
 
 
 class BaseOrderViewSet(viewsets.ViewSet):
@@ -74,16 +179,26 @@ class BaseOrderViewSet(viewsets.ViewSet):
         query = {}
         status_filter = request.query_params.get("status")
         if status_filter:
-            query["status"] = status_filter
-        start_date = request.query_params.get("start_date")
-        end_date = request.query_params.get("end_date")
-        if start_date or end_date:
-            date_q = {}
-            if start_date:
-                date_q["$gte"] = start_date
-            if end_date:
-                date_q["$lte"] = end_date
-            query["order_date"] = date_q
+            normalized = str(status_filter).lower()
+            if self.collection_name == "purchase_orders":
+                aliases = {
+                    "pending": ["pending", "submitted", "draft"],
+                    "approved": ["approved", "confirmed", "partially_received"],
+                    "delivered": ["delivered", "received"],
+                    "cancelled": ["cancelled"],
+                }
+                query["status"] = {"$in": aliases.get(normalized, [normalized])}
+            elif self.collection_name == "sales_orders":
+                aliases = {
+                    "pending": ["pending", "submitted", "draft"],
+                    "confirmed": ["confirmed"],
+                    "shipped": ["shipped"],
+                    "delivered": ["delivered", "invoiced"],
+                    "cancelled": ["cancelled"],
+                }
+                query["status"] = {"$in": aliases.get(normalized, [normalized])}
+            else:
+                query["status"] = normalized
         search = request.query_params.get("search")
         if search and self.search_fields:
             query["$or"] = [{field: {"$regex": search, "$options": "i"}} for field in self.search_fields]
@@ -93,36 +208,81 @@ class BaseOrderViewSet(viewsets.ViewSet):
         collection = self._collection()
         if collection is None:
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        docs = [_serialize(d) for d in collection.find(self._query(request)).sort("created_at", -1)]
+        docs = [_serialize(d, self.collection_name) for d in collection.find(self._query(request)).sort("created_at", -1)]
+        start_date = request.query_params.get("start_date")
+        end_date = request.query_params.get("end_date")
+        start_dt = _parse_iso_date(start_date) if start_date else None
+        end_dt = _parse_iso_date(end_date) if end_date else None
+        if start_date or end_date:
+            filtered = []
+            for d in docs:
+                order_date = _parse_iso_date(d.get("order_date"))
+                if not order_date:
+                    continue
+                if start_dt and order_date < start_dt:
+                    continue
+                if end_dt and order_date > end_dt:
+                    continue
+                filtered.append(d)
+            docs = filtered
         return Response(docs)
 
     def retrieve(self, request, pk=None):
         collection = self._collection()
         if collection is None:
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        doc_id = _to_object_id(pk)
-        if doc_id is None:
+        if not pk:
             return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
-        doc = collection.find_one({"_id": doc_id})
+        doc = collection.find_one(_lookup_query(pk))
         if not doc:
             return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-        return Response(_serialize(doc))
+        return Response(_serialize(doc, self.collection_name))
 
     def create(self, request):
         collection = self._collection()
         if collection is None:
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        serializer = self.get_create_serializer(data=request.data)
+        payload = dict(request.data)
+        for field in ("item_id", "promised_date"):
+            if _is_blank(payload.get(field)):
+                payload.pop(field, None)
+        if payload.get("quantity") in ("", None, 0, 0.0):
+            payload.pop("quantity", None)
+        if payload.get("unit_price") in ("", None, 0, 0.0):
+            payload.pop("unit_price", None)
+        if "status" in payload:
+            payload["status"] = str(payload["status"]).lower()
+        if "total" in payload and "total_amount" not in payload:
+            payload["total_amount"] = payload["total"]
+        if "created_date" in payload and "order_date" not in payload:
+            payload["order_date"] = payload["created_date"]
+        if "promised_date" in payload and "delivery_date" not in payload:
+            payload["delivery_date"] = _date_only(payload["promised_date"]) or payload["promised_date"]
+        if "promised_ship_at" in payload and "delivery_date" not in payload:
+            payload["delivery_date"] = _date_only(payload["promised_ship_at"]) or payload["promised_ship_at"]
+
+        serializer = self.get_create_serializer(data=payload)
         serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        data["status"] = data.get("status", "pending")
+        data = dict(serializer.validated_data)
+        data["status"] = str(data.get("status", "pending")).lower()
         data["created_at"] = _now()
         data["updated_at"] = data["created_at"]
         data["items"] = data.get("items", [])
+        if data.get("product_id") and not data.get("item_id"):
+            data["item_id"] = data.get("product_id")
+        if data.get("unit_cost") is not None and data.get("unit_price") is None:
+            data["unit_price"] = _amount(data.get("unit_cost"))
+        if data.get("subtotal") is None and data.get("quantity") is not None and data.get("unit_cost") is not None:
+            data["subtotal"] = round(_amount(data.get("quantity")) * _amount(data.get("unit_cost")), 2)
+        data["total"] = _amount(data.get("total_amount", data.get("total")))
+        data["order_date"] = data.get("order_date") or _date_only(data["created_at"])
         if "order_number" not in data or not data["order_number"]:
             data["order_number"] = self._generate_order_number()
         result = collection.insert_one(data)
-        return Response(_serialize(collection.find_one({"_id": result.inserted_id})), status=status.HTTP_201_CREATED)
+        return Response(
+            _serialize(collection.find_one({"_id": result.inserted_id}), self.collection_name),
+            status=status.HTTP_201_CREATED,
+        )
 
     def update(self, request, pk=None):
         return self._update_common(request, pk, partial=False)
@@ -134,30 +294,50 @@ class BaseOrderViewSet(viewsets.ViewSet):
         collection = self._collection()
         if collection is None:
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        doc_id = _to_object_id(pk)
-        if doc_id is None:
+        if not pk:
             return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
-        serializer = self.get_create_serializer(data=request.data, partial=partial)
+        payload = dict(request.data)
+        for field in ("item_id", "promised_date"):
+            if _is_blank(payload.get(field)):
+                payload.pop(field, None)
+        if payload.get("quantity") in ("", None, 0, 0.0):
+            payload.pop("quantity", None)
+        if payload.get("unit_price") in ("", None, 0, 0.0):
+            payload.pop("unit_price", None)
+        if "status" in payload:
+            payload["status"] = str(payload["status"]).lower()
+        if "total" in payload and "total_amount" not in payload:
+            payload["total_amount"] = payload["total"]
+        serializer = self.get_create_serializer(data=payload, partial=partial)
         serializer.is_valid(raise_exception=True)
         changes = dict(serializer.validated_data)
+        if "status" in changes:
+            changes["status"] = str(changes["status"]).lower()
+        if changes.get("product_id") and not changes.get("item_id"):
+            changes["item_id"] = changes.get("product_id")
+        if changes.get("unit_cost") is not None and changes.get("unit_price") is None:
+            changes["unit_price"] = _amount(changes.get("unit_cost"))
+        if changes.get("subtotal") is None and changes.get("quantity") is not None and changes.get("unit_cost") is not None:
+            changes["subtotal"] = round(_amount(changes.get("quantity")) * _amount(changes.get("unit_cost")), 2)
+        if "total_amount" in changes:
+            changes["total"] = _amount(changes.get("total_amount"))
         changes["updated_at"] = _now()
         updated = collection.find_one_and_update(
-            {"_id": doc_id},
+            _lookup_query(pk),
             {"$set": changes},
             return_document=ReturnDocument.AFTER,
         )
         if not updated:
             return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-        return Response(_serialize(updated))
+        return Response(_serialize(updated, self.collection_name))
 
     def destroy(self, request, pk=None):
         collection = self._collection()
         if collection is None:
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        doc_id = _to_object_id(pk)
-        if doc_id is None:
+        if not pk:
             return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
-        result = collection.delete_one({"_id": doc_id})
+        result = collection.delete_one(_lookup_query(pk))
         if result.deleted_count == 0:
             return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -201,23 +381,22 @@ class PurchaseOrderViewSet(BaseOrderViewSet):
         collection = self._collection()
         if collection is None:
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        doc_id = _to_object_id(pk)
-        if doc_id is None:
+        if not pk:
             return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
-        order = collection.find_one({"_id": doc_id})
+        order = collection.find_one(_lookup_query(pk))
         if not order:
             return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-        current = order.get("status")
+        current = _normalize_po_status(order.get("status"))
         if disallow and current in disallow:
             return Response({"error": "Invalid status transition"}, status=status.HTTP_400_BAD_REQUEST)
         if required_status and current != required_status:
             return Response({"error": "Invalid status transition"}, status=status.HTTP_400_BAD_REQUEST)
         updated = collection.find_one_and_update(
-            {"_id": doc_id},
+            _lookup_query(pk),
             {"$set": {"status": new_status, timestamp_field: _now(), "updated_at": _now()}},
             return_document=ReturnDocument.AFTER,
         )
-        return Response(_serialize(updated))
+        return Response(_serialize(updated, self.collection_name))
 
     @action(detail=False, methods=["get"])
     def analytics(self, request):
@@ -226,14 +405,14 @@ class PurchaseOrderViewSet(BaseOrderViewSet):
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         docs = list(collection.find(self._query(request)))
         total_orders = len(docs)
-        pending_orders = sum(1 for d in docs if d.get("status") == "pending")
-        approved_orders = sum(1 for d in docs if d.get("status") == "approved")
-        delivered_orders = sum(1 for d in docs if d.get("status") == "delivered")
-        cancelled_orders = sum(1 for d in docs if d.get("status") == "cancelled")
-        total_value = sum(_amount(d.get("total_amount")) for d in docs)
+        pending_orders = sum(1 for d in docs if _normalize_po_status(d.get("status")) == "pending")
+        approved_orders = sum(1 for d in docs if _normalize_po_status(d.get("status")) == "approved")
+        delivered_orders = sum(1 for d in docs if _normalize_po_status(d.get("status")) == "delivered")
+        cancelled_orders = sum(1 for d in docs if _normalize_po_status(d.get("status")) == "cancelled")
+        total_value = sum(_amount(d.get("total_amount", d.get("total"))) for d in docs)
         avg_order_value = (total_value / total_orders) if total_orders else 0
         month_docs = _monthly_date_filter(docs)
-        monthly_value = sum(_amount(d.get("total_amount")) for d in month_docs)
+        monthly_value = sum(_amount(d.get("total_amount", d.get("total"))) for d in month_docs)
         return Response(
             {
                 "total_orders": total_orders,
@@ -284,23 +463,22 @@ class SalesOrderViewSet(BaseOrderViewSet):
         collection = self._collection()
         if collection is None:
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        doc_id = _to_object_id(pk)
-        if doc_id is None:
+        if not pk:
             return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
-        order = collection.find_one({"_id": doc_id})
+        order = collection.find_one(_lookup_query(pk))
         if not order:
             return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-        current = order.get("status")
+        current = _normalize_so_status(order.get("status"))
         if disallow and current in disallow:
             return Response({"error": "Invalid status transition"}, status=status.HTTP_400_BAD_REQUEST)
         if required_status and current != required_status:
             return Response({"error": "Invalid status transition"}, status=status.HTTP_400_BAD_REQUEST)
         updated = collection.find_one_and_update(
-            {"_id": doc_id},
+            _lookup_query(pk),
             {"$set": {"status": new_status, timestamp_field: _now(), "updated_at": _now()}},
             return_document=ReturnDocument.AFTER,
         )
-        return Response(_serialize(updated))
+        return Response(_serialize(updated, self.collection_name))
 
     @action(detail=False, methods=["get"])
     def analytics(self, request):
@@ -309,15 +487,15 @@ class SalesOrderViewSet(BaseOrderViewSet):
             return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         docs = list(collection.find(self._query(request)))
         total_orders = len(docs)
-        pending_orders = sum(1 for d in docs if d.get("status") == "pending")
-        confirmed_orders = sum(1 for d in docs if d.get("status") == "confirmed")
-        shipped_orders = sum(1 for d in docs if d.get("status") == "shipped")
-        delivered_orders = sum(1 for d in docs if d.get("status") == "delivered")
-        cancelled_orders = sum(1 for d in docs if d.get("status") == "cancelled")
-        total_revenue = sum(_amount(d.get("total_amount")) for d in docs)
+        pending_orders = sum(1 for d in docs if _normalize_so_status(d.get("status")) == "pending")
+        confirmed_orders = sum(1 for d in docs if _normalize_so_status(d.get("status")) == "confirmed")
+        shipped_orders = sum(1 for d in docs if _normalize_so_status(d.get("status")) == "shipped")
+        delivered_orders = sum(1 for d in docs if _normalize_so_status(d.get("status")) == "delivered")
+        cancelled_orders = sum(1 for d in docs if _normalize_so_status(d.get("status")) == "cancelled")
+        total_revenue = sum(_amount(d.get("total_amount", d.get("total"))) for d in docs)
         avg_order_value = (total_revenue / total_orders) if total_orders else 0
         month_docs = _monthly_date_filter(docs)
-        monthly_revenue = sum(_amount(d.get("total_amount")) for d in month_docs)
+        monthly_revenue = sum(_amount(d.get("total_amount", d.get("total"))) for d in month_docs)
         return Response(
             {
                 "total_orders": total_orders,
@@ -341,23 +519,27 @@ class SalesOrderViewSet(BaseOrderViewSet):
         days = int(request.query_params.get("days", 30))
         end_date = datetime.utcnow().date()
         start_date = end_date - timedelta(days=days)
-        docs = list(
-            collection.find(
-                {
-                    "status": {"$in": ["confirmed", "shipped", "delivered"]},
-                    "order_date": {"$gte": start_date.isoformat(), "$lte": end_date.isoformat()},
-                }
-            )
-        )
+        docs = list(collection.find())
+        normalized_docs = []
+        for raw in docs:
+            nd = _serialize(raw, self.collection_name)
+            order_dt = _parse_iso_date(nd.get("order_date"))
+            if not order_dt:
+                continue
+            if not (start_date <= order_dt <= end_date):
+                continue
+            if nd.get("status") not in {"CONFIRMED", "SHIPPED", "DELIVERED"}:
+                continue
+            normalized_docs.append(nd)
         daily_data = []
         current = start_date
         while current <= end_date:
             day_iso = current.isoformat()
-            day_orders = [d for d in docs if d.get("order_date") == day_iso]
+            day_orders = [d for d in normalized_docs if d.get("order_date") == day_iso]
             daily_data.append(
                 {
                     "date": day_iso,
-                    "revenue": round(sum(_amount(d.get("total_amount")) for d in day_orders), 2),
+                    "revenue": round(sum(_amount(d.get("total_amount", d.get("total"))) for d in day_orders), 2),
                     "orders": len(day_orders),
                 }
             )

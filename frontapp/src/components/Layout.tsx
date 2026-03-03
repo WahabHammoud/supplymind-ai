@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, Link, useLocation } from 'react-router-dom';
 import {
   HomeIcon,
   CubeIcon,
@@ -8,28 +8,20 @@ import {
   ChatBubbleLeftRightIcon,
   Bars3Icon,
   XMarkIcon,
-  ArrowRightOnRectangleIcon,
 } from '@heroicons/react/24/outline';
-import { useAuth } from '../contexts/AuthContext';
 
 const Layout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { logout } = useAuth();
   const location = useLocation();
-  const navigate = useNavigate();
 
   const navigation = [
     { name: 'Dashboard', href: '/dashboard', icon: HomeIcon },
     { name: 'AI Copilot', href: '/copilot', icon: ChatBubbleLeftRightIcon },
     { name: 'Inventory', href: '/inventory', icon: CubeIcon },
     { name: 'Risk Analytics', href: '/risk', icon: ExclamationTriangleIcon },
+    { name: 'Anomaly Detection', href: '/anomalies', icon: ExclamationTriangleIcon },
     { name: 'Orders', href: '/orders/purchase', icon: ShoppingCartIcon },
   ];
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -54,6 +46,7 @@ const Layout: React.FC = () => {
               const isActive = location.pathname === item.href || 
                              (item.href === '/inventory' && location.pathname.startsWith('/inventory')) ||
                              (item.href === '/risk' && location.pathname.startsWith('/risk')) ||
+                             (item.href === '/anomalies' && location.pathname.startsWith('/anomalies')) ||
                              (item.href === '/orders/purchase' && location.pathname.startsWith('/orders'));
               
               return (
@@ -72,16 +65,6 @@ const Layout: React.FC = () => {
               );
             })}
           </nav>
-          
-          <div className="border-t border-gray-200 p-3">
-            <button
-              onClick={handleLogout}
-              className="group flex w-full items-center px-3 py-2 text-sm font-medium text-gray-700 rounded-md hover:bg-gray-100"
-            >
-              <ArrowRightOnRectangleIcon className="mr-3 h-5 w-5" />
-              Logout
-            </button>
-          </div>
         </div>
       </div>
 
@@ -97,6 +80,7 @@ const Layout: React.FC = () => {
               const isActive = location.pathname === item.href || 
                              (item.href === '/inventory' && location.pathname.startsWith('/inventory')) ||
                              (item.href === '/risk' && location.pathname.startsWith('/risk')) ||
+                             (item.href === '/anomalies' && location.pathname.startsWith('/anomalies')) ||
                              (item.href === '/orders/purchase' && location.pathname.startsWith('/orders'));
               
               return (
@@ -115,16 +99,6 @@ const Layout: React.FC = () => {
               );
             })}
           </nav>
-          
-          <div className="border-t border-gray-200 p-3">
-            <button
-              onClick={handleLogout}
-              className="group flex w-full items-center px-3 py-2 text-sm font-medium text-gray-700 rounded-md hover:bg-gray-100"
-            >
-              <ArrowRightOnRectangleIcon className="mr-3 h-5 w-5" />
-              Logout
-            </button>
-          </div>
         </div>
       </div>
 

@@ -17,6 +17,8 @@ Including another URLconf
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 from . import views
+from . import import_views
+from . import automation_views
 
 urlpatterns = [
     path('api/', views.api_root, name='api_root'),
@@ -33,7 +35,19 @@ urlpatterns = [
         path('forecasts/', views.demand_forecasts, name='demand_forecasts'),
         path('risks/', views.risk_assessment, name='risk_assessment'),
         path('copilot/', views.copilot_chat, name='copilot_chat'),
+        path('anomalies/', views.anomaly_detection, name='anomaly_detection'),
+        path('anomalies/detect/', views.detect_custom_anomalies, name='detect_custom_anomalies'),
+        path('anomalies/statistics/', views.anomaly_statistics, name='anomaly_statistics'),
     ])),
+
+    # Import endpoints
+    path('api/import/excel/', import_views.import_excel_file, name='import_excel_file'),
+    path('api/import/status/', import_views.import_status, name='import_status'),
+
+    # Automation endpoints
+    path('api/automation/import-excel/', automation_views.automated_excel_import, name='automated_excel_import'),
+    path('api/automation/status/<str:task_id>/', automation_views.get_automation_status, name='get_automation_status'),
+    path('api/automation/tasks/', automation_views.list_automation_tasks, name='list_automation_tasks'),
 
     # API documentation
     path('api/docs/', include([

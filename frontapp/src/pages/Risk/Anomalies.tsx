@@ -19,7 +19,11 @@ const Anomalies: React.FC = () => {
         riskService.getAnomalies(),
         riskService.getCriticalAnomalies(),
       ]);
-      setAnomalies(allAnomalies);
+      
+      // Handle paginated response for allAnomalies only
+      const anomaliesArray = Array.isArray(allAnomalies) ? allAnomalies : allAnomalies.results || [];
+      
+      setAnomalies(anomaliesArray);
       setCriticalAnomalies(critical);
     } catch (error) {
       console.error('Error fetching anomalies:', error);

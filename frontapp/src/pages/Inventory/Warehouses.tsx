@@ -24,7 +24,9 @@ const Warehouses: React.FC = () => {
   const fetchWarehouses = async () => {
     try {
       const data = await inventoryService.getWarehouses();
-      setWarehouses(data);
+      // Handle paginated response
+      const warehousesArray = Array.isArray(data) ? data : data.results || [];
+      setWarehouses(warehousesArray);
     } catch (error) {
       console.error('Error fetching warehouses:', error);
     } finally {

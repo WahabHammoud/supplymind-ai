@@ -24,7 +24,10 @@ const InventoryOverview: React.FC = () => {
           inventoryService.getUnresolvedAlerts(),
         ]);
 
-        setInventoryItems(items);
+        // Handle paginated response for items
+        const itemsArray = Array.isArray(items) ? items : items.results || [];
+
+        setInventoryItems(itemsArray);
         setLowStockItems(lowStock);
         setAlerts(stockAlerts);
       } catch (error) {

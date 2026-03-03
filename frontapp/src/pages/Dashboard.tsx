@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { dashboardService } from '../services/dashboardService';
+import { orderService } from '../services/dashboardService';
 import { inventoryService } from '../services/inventoryService';
 import { riskService } from '../services/riskService';
 import {
@@ -7,7 +7,6 @@ import {
   CubeIcon,
   ExclamationTriangleIcon,
   ShoppingCartIcon,
-  ArrowTrendingUpIcon,
   ArrowTrendingDownIcon,
 } from '@heroicons/react/24/outline';
 
@@ -34,22 +33,28 @@ const Dashboard: React.FC = () => {
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
-        const [products, suppliers, warehouses, lowStock, risks, orders] = await Promise.all([
+        const [products, suppliers, warehouses, lowStock, risks, purchaseOrderAnalytics] = await Promise.all([
           inventoryService.getProducts(),
-          inventoryService.getSuppliers(),
+          inventoryService.getSuppliers(), 
           inventoryService.getWarehouses(),
           inventoryService.getLowStockItems(),
           riskService.getRiskEvents(),
-          dashboardService.getDashboardData(),
+          orderService.getPurchaseOrderAnalytics(),
         ]);
 
+        // Handle paginated responses
+        const productsArray = Array.isArray(products) ? products : products.results || [];
+        const suppliersArray = Array.isArray(suppliers) ? suppliers : suppliers.results || [];
+        const warehousesArray = Array.isArray(warehouses) ? warehouses : warehouses.results || [];
+        const risksArray = Array.isArray(risks) ? risks : risks.results || [];
+
         setStats({
-          totalProducts: products.length,
-          totalSuppliers: suppliers.length,
-          totalWarehouses: warehouses.length,
+          totalProducts: productsArray.length,
+          totalSuppliers: suppliersArray.length,
+          totalWarehouses: warehousesArray.length,
           lowStockItems: lowStock.length,
-          activeRisks: risks.filter(r => r.status === 'OPEN' || r.status === 'INVESTIGATING').length,
-          pendingOrders: orders?.pending_orders || 0,
+          activeRisks: risksArray.filter(r => r.status === 'OPEN' || r.status === 'INVESTIGATING').length,
+          pendingOrders: purchaseOrderAnalytics?.pending_orders || 0,
         });
       } catch (error) {
         console.error('Error fetching dashboard data:', error);
