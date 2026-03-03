@@ -26,8 +26,28 @@ export const dashboardService = {
     return response.data;
   },
 
-  getCopilotResponse: async (query: string): Promise<any> => {
-    const response = await api.post('/ai/copilot/', { query });
+  getCopilotResponse: async (query: string, sessionId?: string): Promise<any> => {
+    const response = await api.post('/ai/copilot/chat/', { query, session_id: sessionId });
+    return response.data;
+  },
+
+  getCopilotSessions: async (): Promise<any> => {
+    const response = await api.get('/ai/copilot/sessions/');
+    return response.data;
+  },
+
+  exportCopilotChat: async (sessionId: string): Promise<any> => {
+    const response = await api.post('/ai/copilot/export/', { session_id: sessionId });
+    return response.data;
+  },
+
+  getCopilotHealth: async (): Promise<any> => {
+    const response = await api.get('/ai/copilot/health/');
+    return response.data;
+  },
+
+  getAnomalies: async (): Promise<any> => {
+    const response = await api.get('/ai/anomalies/');
     return response.data;
   },
 };
