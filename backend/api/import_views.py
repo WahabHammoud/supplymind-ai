@@ -205,8 +205,6 @@ def import_excel_file(request):
                 continue
         
         # Close MongoDB connection
-        client.close()
-        
         # Determine overall status
         if imported_counts and not any('Error processing sheet' in error for error in errors):
             response_status = 'success'
@@ -214,6 +212,9 @@ def import_excel_file(request):
             response_status = 'partial_success'
         else:
             response_status = 'error'
+        
+        # Close MongoDB connection
+        client.close()
         
         return Response({
             'status': response_status,

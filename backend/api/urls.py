@@ -19,6 +19,8 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, Spec
 from . import views
 from . import import_views
 from . import automation_views
+# Import AI Copilot views
+from ai_copilot.views_simple import SimpleCopilotView, SimpleCopilotExportView, SimpleCopilotHealthView
 
 urlpatterns = [
     path('api/', views.api_root, name='api_root'),
@@ -34,7 +36,11 @@ urlpatterns = [
     path('api/ai/', include([
         path('forecasts/', views.demand_forecasts, name='demand_forecasts'),
         path('risks/', views.risk_assessment, name='risk_assessment'),
-        path('copilot/', views.copilot_chat, name='copilot_chat'),
+        path('copilot/sessions/', SimpleCopilotView.as_view(), name='copilot_sessions'),
+        path('copilot/export/', SimpleCopilotExportView.as_view(), name='copilot_export'),
+        path('copilot/health/', SimpleCopilotHealthView.as_view(), name='copilot_health'),
+        path('copilot/chat/', SimpleCopilotView.as_view(), name='copilot_chat_enhanced'),
+        # path('copilot/', views.copilot_chat, name='copilot_chat'),  # Temporarily disabled
         path('anomalies/', views.anomaly_detection, name='anomaly_detection'),
         path('anomalies/detect/', views.detect_custom_anomalies, name='detect_custom_anomalies'),
         path('anomalies/statistics/', views.anomaly_statistics, name='anomaly_statistics'),
