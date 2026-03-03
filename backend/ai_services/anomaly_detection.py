@@ -6,7 +6,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.cluster import DBSCAN
 from datetime import datetime, timedelta
 import warnings
-from typing import List, Dict, Tuple, Optional
+from typing import List, Dict, Tuple, Optional, Any
 warnings.filterwarnings('ignore')
 
 class SupplyChainAnomalyDetector:
@@ -105,7 +105,161 @@ class SupplyChainAnomalyDetector:
         return anomalies
     
     def detect_supplier_anomalies(self, supplier_data: List[Dict], performance_data: List[Dict]) -> List[Dict]:
-        """Detect anomalies in supplier performance"""
+        """Detect anomalies in supplier performance using enhanced data-driven methods"""
+        
+        # Import the enhanced detector
+        try:
+            from enhanced_supplier_anomaly_detection import EnhancedSupplierAnomalyDetector
+            enhanced_detector = EnhancedSupplierAnomalyDetector()
+            
+            # Convert data to SupplierKPI format
+            supplier_kpis = self._convert_to_supplier_kpis(performance_data)
+            
+            if not supplier_kpis:
+                return []
+            
+            # Get supplier ID from first record
+            supplier_id = supplier_kpis[0].supplier_id if supplier_kpis else None
+            if not supplier_id:
+                return []
+            
+            # Detect anomalies using enhanced methods
+            enhanced_anomalies = enhanced_detector.detect_supplier_anomalies(
+                supplier_kpis=supplier_kpis,
+                supplier_id=str(supplier_id),
+                peer_group_kpis=self._get_peer_group_kpis(supplier_id, supplier_data),
+                context=None  # Could be enhanced to include context
+            )
+            
+            # Convert enhanced anomalies to the expected format
+            legacy_anomalies = []
+            for anomaly in enhanced_anomalies:
+                legacy_anomaly = {
+                    'type': 'performance_anomaly',
+                    'metric': anomaly.metric_name,
+                    'severity': anomaly.severity,
+                    'supplier_id': anomaly.supplier_id,
+                    'supplier_name': self._get_supplier_name(anomaly.supplier_id, supplier_data),
+                    'value': anomaly.current_value,
+                    'threshold': anomaly.baseline_value,
+                    'description': anomaly.explanation,
+                    'anomaly_score': anomaly.anomaly_score,
+                    'confidence': anomaly.confidence_score,
+                    'detection_methods': anomaly.detection_methods,
+                    'baseline_value': anomaly.baseline_value,
+                    'peer_group_deviation': anomaly.peer_group_deviation,
+                    'seasonal_deviation': anomaly.seasonal_deviation,
+                    'trend_deviation': anomaly.trend_deviation
+                }
+                legacy_anomalies.append(legacy_anomaly)
+            
+            return legacy_anomalies
+            
+        except ImportError:
+            # Fallback to original method if enhanced detector is not available
+            return self._detect_supplier_anomalies_legacy(supplier_data, performance_data)
+    
+    def _convert_to_supplier_kpis(self, performance_data: List[Dict]) -> List:
+        """Convert performance data to SupplierKPI format"""
+        try:
+            from shared.models import SupplierKPI
+            from uuid import uuid4
+            
+            supplier_kpis = []
+            for record in performance_data:
+                # Create SupplierKPI object
+                kpi_data = {
+                    'id': record.get('id', str(uuid4())),
+                    'supplier_id': record.get('supplier_id') or record.get('id'),
+                    'kpi_date': self._parse_date(record.get('kpi_date', record.get('date', datetime.now()))),
+                    'on_time_delivery_rate': record.get('on_time_delivery_rate'),
+                    'quality_score': record.get('quality_score'),
+                    'lead_time_days': record.get('lead_time_days', record.get('avg_lead_time')),
+                    'fulfillment_rate': record.get('fulfillment_rate'),
+                    'backlog_orders': record.get('backlog_orders'),
+                    'total_orders': record.get('total_orders'),
+                    'on_time_orders': record.get('on_time_orders'),
+                    'total_value': record.get('total_value'),
+                    'financial_risk_score': record.get('financial_risk_score'),
+                    'dependency_ratio': record.get('dependency_ratio'),
+                    'data_completeness': record.get('data_completeness', 1.0),
+                    'calculation_method': record.get('calculation_method', 'aggregated'),
+                    'confidence_score': record.get('confidence_score', 0.8)
+                }
+                
+                supplier_kpi = SupplierKPI(**kpi_data)
+                supplier_kpis.append(supplier_kpi)
+            
+            return supplier_kpis
+            
+        except ImportError:
+            return []
+    
+    def _get_peer_group_kpis(self, supplier_id: str, supplier_data: List[Dict]) -> List:
+        """Get KPIs for peer group analysis"""
+        try:
+            from shared.models import SupplierKPI
+            from uuid import uuid4
+            
+            peer_kpis = []
+            
+            # Find peer suppliers (same industry/region for simplicity)
+            current_supplier = next((s for s in supplier_data if s.get('id') == supplier_id), None)
+            if not current_supplier:
+                return []
+            
+            # Simple peer grouping by country
+            supplier_country = current_supplier.get('country', 'Unknown')
+            peer_suppliers = [s for s in supplier_data if s.get('country') == supplier_country and s.get('id') != supplier_id]
+            
+            # Create KPIs for peer suppliers
+            for peer in peer_suppliers:
+                peer_kpi_data = {
+                    'id': str(uuid4()),
+                    'supplier_id': peer.get('id'),
+                    'kpi_date': datetime.now(),
+                    'on_time_delivery_rate': peer.get('on_time_delivery_rate'),
+                    'quality_score': peer.get('quality_score'),
+                    'lead_time_days': peer.get('lead_time_days'),
+                    'fulfillment_rate': peer.get('fulfillment_rate'),
+                    'financial_risk_score': peer.get('financial_risk_score'),
+                    'dependency_ratio': peer.get('dependency_ratio'),
+                    'data_completeness': 1.0,
+                    'calculation_method': 'peer_group',
+                    'confidence_score': 0.7
+                }
+                
+                peer_kpi = SupplierKPI(**peer_kpi_data)
+                peer_kpis.append(peer_kpi)
+            
+            return peer_kpis
+            
+        except ImportError:
+            return []
+    
+    def _get_supplier_name(self, supplier_id: str, supplier_data: List[Dict]) -> str:
+        """Get supplier name from supplier data"""
+        supplier = next((s for s in supplier_data if s.get('id') == supplier_id), None)
+        return supplier.get('name', f"Supplier {supplier_id}") if supplier else f"Supplier {supplier_id}"
+    
+    def _parse_date(self, date_value: Any) -> datetime:
+        """Parse date from various formats"""
+        if isinstance(date_value, datetime):
+            return date_value
+        
+        if isinstance(date_value, str):
+            try:
+                return datetime.fromisoformat(date_value.replace('Z', '+00:00'))
+            except ValueError:
+                try:
+                    return datetime.strptime(date_value, '%Y-%m-%d')
+                except ValueError:
+                    return datetime.now()
+        
+        return datetime.now()
+    
+    def _detect_supplier_anomalies_legacy(self, supplier_data: List[Dict], performance_data: List[Dict]) -> List[Dict]:
+        """Legacy anomaly detection method (fallback)"""
         anomalies = []
         
         # Analyze supplier performance metrics
@@ -119,7 +273,8 @@ class SupplyChainAnomalyDetector:
 
                 on_time_delivery_rate = perf.get('on_time_delivery_rate')
                 if on_time_delivery_rate is not None and pd.notna(on_time_delivery_rate):
-                    threshold = 0.8
+                    # Use adaptive threshold instead of fixed 0.8
+                    threshold = self._calculate_adaptive_threshold(performance_data, 'on_time_delivery_rate', base_threshold=0.8)
                     if float(on_time_delivery_rate) < threshold:
                         anomalies.append({
                             'type': 'performance_anomaly',
@@ -129,12 +284,13 @@ class SupplyChainAnomalyDetector:
                             'supplier_name': supplier_name,
                             'value': float(on_time_delivery_rate),
                             'threshold': threshold,
-                            'description': f"Low delivery_performance for {supplier_name}: {float(on_time_delivery_rate):.2f} (threshold: {threshold:.2f})"
+                            'description': f"Low delivery_performance for {supplier_name}: {float(on_time_delivery_rate):.2f} (adaptive threshold: {threshold:.2f})"
                         })
 
                 quality_score = perf.get('quality_score')
                 if quality_score is not None and pd.notna(quality_score):
-                    threshold = 0.9
+                    # Use adaptive threshold instead of fixed 0.9
+                    threshold = self._calculate_adaptive_threshold(performance_data, 'quality_score', base_threshold=0.9)
                     if float(quality_score) < threshold:
                         anomalies.append({
                             'type': 'performance_anomaly',
@@ -144,7 +300,7 @@ class SupplyChainAnomalyDetector:
                             'supplier_name': supplier_name,
                             'value': float(quality_score),
                             'threshold': threshold,
-                            'description': f"Low quality_score for {supplier_name}: {float(quality_score):.2f} (threshold: {threshold:.2f})"
+                            'description': f"Low quality_score for {supplier_name}: {float(quality_score):.2f} (adaptive threshold: {threshold:.2f})"
                         })
         
         # Analyze supplier data for risk factors
@@ -195,6 +351,37 @@ class SupplyChainAnomalyDetector:
                 anomalies.extend(supplier_anomalies)
         
         return anomalies
+    
+    def _calculate_adaptive_threshold(self, performance_data: List[Dict], metric_name: str, base_threshold: float) -> float:
+        """Calculate adaptive threshold based on data characteristics"""
+        if not performance_data:
+            return base_threshold
+        
+        # Extract metric values
+        values = [record.get(metric_name) for record in performance_data if record.get(metric_name) is not None]
+        
+        if len(values) < 3:
+            return base_threshold
+        
+        # Calculate data characteristics
+        mean_val = np.mean(values)
+        std_val = np.std(values)
+        
+        if std_val == 0:
+            return base_threshold
+        
+        # Calculate coefficient of variation
+        cv = std_val / abs(mean_val) if mean_val != 0 else 0
+        
+        # Adjust threshold based on volatility
+        if cv > 0.3:  # High volatility - more lenient threshold
+            adaptive_threshold = base_threshold * 0.9
+        elif cv < 0.1:  # Low volatility - stricter threshold
+            adaptive_threshold = base_threshold * 1.1
+        else:
+            adaptive_threshold = base_threshold
+        
+        return adaptive_threshold
     
     def detect_price_anomalies(self, price_data: List[Dict]) -> List[Dict]:
         """Detect anomalies in price fluctuations"""

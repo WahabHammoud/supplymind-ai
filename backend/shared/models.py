@@ -284,6 +284,20 @@ class SupplierKPI(TimestampMixin, TenantMixin, PydBaseModel):
     lead_time_days: Optional[float] = Field(default=None, ge=0)
     fulfillment_rate: Optional[float] = Field(default=None, ge=0, le=1)
     backlog_orders: Optional[int] = Field(default=None, ge=0)
+    
+    # Enhanced metrics for better anomaly detection
+    quality_score: Optional[float] = Field(default=None, ge=0, le=1)
+    total_orders: Optional[int] = Field(default=None, ge=0)
+    on_time_orders: Optional[int] = Field(default=None, ge=0)
+    total_value: Optional[float] = Field(default=None, ge=0)
+    avg_lead_time: Optional[float] = Field(default=None, ge=0)
+    financial_risk_score: Optional[float] = Field(default=None, ge=0, le=100)
+    dependency_ratio: Optional[float] = Field(default=None, ge=0, le=1)
+    
+    # Data quality and confidence metrics
+    data_completeness: Optional[float] = Field(default=None, ge=0, le=1)
+    calculation_method: Optional[str] = None
+    confidence_score: Optional[float] = Field(default=None, ge=0, le=1)
 
 
 class InventoryForecast(TimestampMixin, TenantMixin, PydBaseModel):
@@ -311,6 +325,72 @@ class AnomalyDetection(TimestampMixin, TenantMixin, PydBaseModel):
     zscore: Optional[float] = None
     window: Optional[int] = None
     flagged: bool = True
+
+
+class SupplierBaseline(TimestampMixin, TenantMixin, PydBaseModel):
+    """Dynamic baselines for supplier performance metrics."""
+
+    id: UUID = Field(default_factory=uuid4)
+    supplier_id: UUID
+    metric_name: str  # e.g., on_time_delivery_rate, quality_score
+    baseline_value: float
+    calculation_method: Literal["rolling_average", "seasonal_adjusted", "peer_group", "ml_predicted"]
+    peer_group_id: Optional[UUID] = None
+    seasonal_adjustments: Optional[Dict[str, float]] = None  # Monthly adjustments
+    confidence_score: float = Field(default=0.5, ge=0, le=1)
+    data_period_start: datetime
+    data_period_end: datetime
+    volatility_score: Optional[float] = Field(default=None, ge=0)
+    trend_direction: Optional[Literal["improving", "declining", "stable"]] = None
+
+
+class SupplierAnomalyDetection(TimestampMixin, TenantMixin, PydBaseModel):
+    """Enhanced anomaly detection results for supplier performance."""
+
+    id: UUID = Field(default_factory=uuid4)
+    supplier_id: UUID
+    metric_name: str
+    current_value: float
+    baseline_value: float
+    anomaly_score: float = Field(ge=0)
+    detection_methods: List[str] = []  # Methods that detected this anomaly
+    confidence_score: float = Field(default=0.5, ge=0, le=1)
+    contextual_factors: Optional[Dict[str, Any]] = None
+    severity: Literal["low", "medium", "high", "critical"]
+    explanation: Optional[str] = None
+    baseline_id: Optional[UUID] = None  # Reference to the baseline used
+    peer_group_deviation: Optional[float] = None  # Deviation from peer group
+    seasonal_deviation: Optional[float] = None  # Deviation from seasonal pattern
+    trend_deviation: Optional[float] = None  # Deviation from expected trend
+    is_false_positive: Optional[bool] = None  # User feedback
+    feedback_count: Optional[int] = Field(default=0, ge=0)
+
+
+class SupplierGroup(TimestampMixin, TenantMixin, PydBaseModel):
+    """Supplier groups for peer analysis and benchmarking."""
+
+    id: UUID = Field(default_factory=uuid4)
+    name: str
+    description: Optional[str] = None
+    grouping_criteria: Literal["industry", "region", "size", "category", "custom"]
+    grouping_parameters: Dict[str, Any] = {}
+    supplier_ids: List[UUID] = []
+    is_active: bool = True
+
+
+class SupplierPerformanceContext(TimestampMixin, TenantMixin, PydBaseModel):
+    """Contextual factors affecting supplier performance."""
+
+    id: UUID = Field(default_factory=uuid4)
+    supplier_id: UUID
+    context_date: datetime
+    market_conditions: Optional[Dict[str, Any]] = None
+    geopolitical_factors: Optional[List[str]] = None
+    economic_indicators: Optional[Dict[str, float]] = None
+    weather_events: Optional[List[str]] = None
+    supply_chain_disruptions: Optional[List[str]] = None
+    internal_factors: Optional[Dict[str, Any]] = None  # E.g., system changes, staffing
+    confidence_score: float = Field(default=0.5, ge=0, le=1)
 
 
 # ---------------------------------------------------------------------------
@@ -346,6 +426,10 @@ SUPABASE_TABLES = {
     "supplier_kpis": "supplier_kpis",
     "inventory_forecasts": "inventory_forecasts",
     "anomalies": "anomalies",
+    "supplier_baselines": "supplier_baselines",
+    "supplier_anomaly_detections": "supplier_anomaly_detections",
+    "supplier_groups": "supplier_groups",
+    "supplier_performance_contexts": "supplier_performance_contexts",
 }
 
 
@@ -369,6 +453,10 @@ __all__ = [
     "SupplierKPI",
     "InventoryForecast",
     "AnomalyDetection",
+    "SupplierBaseline",
+    "SupplierAnomalyDetection",
+    "SupplierGroup",
+    "SupplierPerformanceContext",
     # DTOs
     "PageRequest",
     "PageResult",
