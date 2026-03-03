@@ -31,6 +31,20 @@ class AnomalyUtils:
         for anomaly in anomalies:
             # Convert numpy types to native Python types
             anomaly = AnomalyUtils.convert_numpy_types(anomaly)
+            entity_id = (
+                anomaly.get('supplier_id')
+                or anomaly.get('item_id')
+                or anomaly.get('product_id')
+                or anomaly.get('shipment_id')
+                or anomaly.get('entity_id')
+            )
+            entity_type = (
+                anomaly.get('entity_type')
+                or ('supplier' if anomaly.get('supplier_id') else None)
+                or ('item' if anomaly.get('item_id') else None)
+                or ('product' if anomaly.get('product_id') else None)
+                or ('shipment' if anomaly.get('shipment_id') else None)
+            )
             
             normalized_anomaly = {
                 'id': anomaly.get('id', f"anomaly_{len(normalized)}"),
@@ -42,12 +56,19 @@ class AnomalyUtils:
                 'value': anomaly.get('value'),
                 'threshold': anomaly.get('threshold'),
                 'method': anomaly.get('method', 'unknown'),
+                'entity_id': entity_id,
+                'entity_type': entity_type,
                 'metadata': {
                     'item_id': anomaly.get('item_id'),
                     'supplier_id': anomaly.get('supplier_id'),
+                    'supplier_name': anomaly.get('supplier_name'),
+                    'item_name': anomaly.get('item_name'),
+                    'entity_id': entity_id,
+                    'entity_type': entity_type,
                     'shipment_id': anomaly.get('shipment_id'),
                     'score': anomaly.get('score'),
-                    'index': anomaly.get('index')
+                    'index': anomaly.get('index'),
+                    'metric': anomaly.get('metric'),
                 }
             }
             

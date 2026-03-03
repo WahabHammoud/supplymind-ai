@@ -111,22 +111,41 @@ class SupplyChainAnomalyDetector:
         # Analyze supplier performance metrics
         if performance_data:
             perf_df = pd.DataFrame(performance_data)
-            
-            # Delivery performance anomalies
-            if 'on_time_delivery_rate' in perf_df.columns:
-                delivery_rates = perf_df['on_time_delivery_rate'].values
-                delivery_anomalies = self._detect_performance_anomalies(
-                    delivery_rates.tolist(), 'delivery_performance', threshold=0.8
-                )
-                anomalies.extend(delivery_anomalies)
-            
-            # Quality score anomalies
-            if 'quality_score' in perf_df.columns:
-                quality_scores = perf_df['quality_score'].values
-                quality_anomalies = self._detect_performance_anomalies(
-                    quality_scores.tolist(), 'quality_score', threshold=0.9
-                )
-                anomalies.extend(quality_anomalies)
+
+            # Row-level detection so each anomaly is tied to a concrete supplier_id.
+            for _, perf in perf_df.iterrows():
+                supplier_id = perf.get('id') or perf.get('supplier_id')
+                supplier_name = perf.get('name', f"Supplier {supplier_id}") if supplier_id else perf.get('name', 'Unknown supplier')
+
+                on_time_delivery_rate = perf.get('on_time_delivery_rate')
+                if on_time_delivery_rate is not None and pd.notna(on_time_delivery_rate):
+                    threshold = 0.8
+                    if float(on_time_delivery_rate) < threshold:
+                        anomalies.append({
+                            'type': 'performance_anomaly',
+                            'metric': 'delivery_performance',
+                            'severity': 'critical' if float(on_time_delivery_rate) < threshold * 0.7 else 'high',
+                            'supplier_id': supplier_id,
+                            'supplier_name': supplier_name,
+                            'value': float(on_time_delivery_rate),
+                            'threshold': threshold,
+                            'description': f"Low delivery_performance for {supplier_name}: {float(on_time_delivery_rate):.2f} (threshold: {threshold:.2f})"
+                        })
+
+                quality_score = perf.get('quality_score')
+                if quality_score is not None and pd.notna(quality_score):
+                    threshold = 0.9
+                    if float(quality_score) < threshold:
+                        anomalies.append({
+                            'type': 'performance_anomaly',
+                            'metric': 'quality_score',
+                            'severity': 'critical' if float(quality_score) < threshold * 0.7 else 'high',
+                            'supplier_id': supplier_id,
+                            'supplier_name': supplier_name,
+                            'value': float(quality_score),
+                            'threshold': threshold,
+                            'description': f"Low quality_score for {supplier_name}: {float(quality_score):.2f} (threshold: {threshold:.2f})"
+                        })
         
         # Analyze supplier data for risk factors
         if supplier_data:

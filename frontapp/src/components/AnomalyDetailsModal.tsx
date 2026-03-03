@@ -21,6 +21,8 @@ interface Anomaly {
   threshold?: number | null;
   method: string;
   metadata: Record<string, any>;
+  entity_id?: string;
+  entity_type?: string;
   priority_rank?: number;
   priority_score?: number;
 }
@@ -84,6 +86,19 @@ const AnomalyDetailsModal: React.FC<AnomalyDetailsModalProps> = ({
     return new Date(dateString).toLocaleString();
   };
 
+  const sourceId =
+    anomaly.entity_id ||
+    anomaly.metadata?.entity_id ||
+    anomaly.metadata?.supplier_id ||
+    anomaly.metadata?.item_id ||
+    anomaly.metadata?.shipment_id;
+  const sourceType =
+    anomaly.entity_type ||
+    anomaly.metadata?.entity_type ||
+    (anomaly.metadata?.supplier_id ? 'supplier' : undefined) ||
+    (anomaly.metadata?.item_id ? 'item' : undefined) ||
+    (anomaly.metadata?.shipment_id ? 'shipment' : undefined);
+
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
       <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
@@ -146,6 +161,20 @@ const AnomalyDetailsModal: React.FC<AnomalyDetailsModalProps> = ({
             <h3 className="text-sm font-medium text-gray-500 mb-2">Description</h3>
             <p className="text-sm text-gray-700 leading-relaxed">{anomaly.description}</p>
           </div>
+
+          {/* Risk Source */}
+          {sourceId && (
+            <div>
+              <h3 className="text-sm font-medium text-gray-500 mb-2">Risk Source</h3>
+              <div className="bg-indigo-50 rounded-md p-3 border border-indigo-100">
+                <div className="text-xs text-indigo-700">Entity ID</div>
+                <div className="text-sm font-semibold text-indigo-900 break-all">{String(sourceId)}</div>
+                {sourceType && (
+                  <div className="text-xs text-indigo-700 mt-1">Entity Type: {String(sourceType)}</div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Detection Method */}
           <div>
