@@ -65,4 +65,38 @@ export const getRiskAssessment = async () => {
   return response.data;
 };
 
+// AI Copilot session management
+export const getCopilotSessions = async () => {
+  const response = await api.get('/api/ai/copilot/sessions/');
+  return response.data;
+};
+
+export const exportCopilotChat = async (sessionId: string) => {
+  const response = await api.post('/api/ai/copilot/export/', { session_id: sessionId });
+  return response.data;
+};
+
+export const getCopilotHealth = async () => {
+  const response = await api.get('/api/ai/copilot/health/');
+  return response.data;
+};
+
+// Inventory statistics
+export const getInventoryStats = async () => {
+  const response = await api.get('/api/inventory/stats/');
+  return response.data;
+};
+
+// Orders analytics
+export const getOrdersAnalytics = async () => {
+  const response = await api.get('/api/orders/analytics/');
+  return response.data;
+};
+
+// Anomaly detection
+export const getAnomalies = async () => {
+  const response = await api.get('/api/ai/anomalies/');
+  return response.data;
+};
+
 export default api;
