@@ -7,19 +7,207 @@ import json
 import sys
 import os
 import logging
+import re
+from datetime import datetime, timedelta
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
 # Add AI services to path
 sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'ai_services'))
-from forecasting import SupplyChainForecaster, generate_mock_historical_data
-from risk_scoring import SupplyChainRiskScorer, generate_mock_supplier_data
-from ai_services.ai_copilot import SupplyChainAICopilot, initialize_knowledge_base
+from forecasting import SupplyChainForecaster
+from risk_scoring import SupplyChainRiskScorer
 from ai_services.anomaly_detection import SupplyChainAnomalyDetector
 from ai_services.anomaly_utils import AnomalyUtils
 from ai_services.data_sources_mongodb_only import SupplyChainDataSource
 from .mongo import get_db, mongodb_healthy
+
+
+def _safe_float(value, default=0.0):
+    try:
+        return float(value)
+    except Exception:
+        return default
+
+
+def _parse_dt(value):
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except Exception:
+        return None
+
+
+def _moving_avg(values, window):
+    if not values:
+        return 0.0
+    window = max(1, min(window, len(values)))
+    return sum(values[-window:]) / float(window)
+
+
+def _build_baseline_forecast(historical_data, days_ahead=30):
+    values = [max(0, int(_safe_float(d.get("demand"), 0))) for d in historical_data if d.get("demand") is not None]
+    if not values:
+        return []
+    recent_avg = _moving_avg(values, 7)
+    long_avg = _moving_avg(values, 30)
+    base = (recent_avg * 0.7) + (long_avg * 0.3)
+    today = datetime.utcnow().date()
+    forecasts = []
+    for i in range(days_ahead):
+        predicted = max(0, int(round(base)))
+        forecasts.append(
+            {
+                "date": (today + timedelta(days=i)).isoformat(),
+                "predicted_demand": predicted,
+                "confidence_interval": {
+                    "lower": max(0, int(round(predicted * 0.85))),
+                    "upper": int(round(predicted * 1.15)),
+                },
+            }
+        )
+    return forecasts
+
+
+def _normalize_inventory_for_risk(items):
+    normalized = []
+    for item in items:
+        qty = _safe_float(item.get("quantity_on_hand", item.get("quantity")), 0)
+        min_stock = _safe_float(item.get("reorder_point", item.get("minimum_stock_level")), 0)
+        normalized.append(
+            {
+                "id": item.get("id"),
+                "name": item.get("name", item.get("product_name", "")),
+                "quantity": max(0, int(qty)),
+                "min_stock_level": max(0, int(min_stock)),
+                "unit_price": _safe_float(item.get("unit_price", item.get("unit_cost")), 0),
+                "category": item.get("category", "general"),
+                "days_since_last_sale": max(0, int(_safe_float(item.get("days_since_last_sale"), 0))),
+                "daily_demand": max(1, int(_safe_float(item.get("daily_demand"), 1))),
+            }
+        )
+    return normalized
+
+
+def _build_disruption_features(demand_data, logistics_data, risk_events, supplier_perf, inventory_level):
+    demand_by_day = {}
+    for rec in demand_data:
+        day = rec.get("date")
+        if not day:
+            continue
+        demand_by_day[day] = _safe_float(rec.get("demand"), 0)
+
+    logistics_by_day = {}
+    for rec in logistics_data:
+        day = rec.get("date")
+        if not day:
+            continue
+        logistics_by_day[day] = {
+            "on_time_rate": _safe_float(rec.get("on_time_rate"), 0),
+            "avg_delay": _safe_float(rec.get("avg_delay"), 0),
+        }
+
+    risk_by_day = {}
+    for event in risk_events:
+        created = _parse_dt(event.get("created_at") or event.get("detected_at"))
+        if not created:
+            continue
+        key = created.date().isoformat()
+        bucket = risk_by_day.setdefault(
+            key,
+            {"high_events": 0, "geo_events": 0, "weather_events": 0, "transport_events": 0},
+        )
+        severity = str(event.get("severity", "")).upper()
+        category = str(event.get("category", event.get("risk_type", ""))).lower()
+        if severity in {"HIGH", "CRITICAL"}:
+            bucket["high_events"] += 1
+        if category in {"geopolitical", "regulatory", "compliance"}:
+            bucket["geo_events"] += 1
+        if category in {"environmental", "weather"}:
+            bucket["weather_events"] += 1
+        if category in {"delivery", "logistics"}:
+            bucket["transport_events"] += 1
+
+    ordered_days = sorted(demand_by_day.keys())
+    if len(ordered_days) < 3:
+        return [], None
+
+    historical = []
+    recent_window = []
+    for day in ordered_days:
+        demand_val = demand_by_day[day]
+        recent_window.append(demand_val)
+        if len(recent_window) > 7:
+            recent_window.pop(0)
+        mean_val = (sum(recent_window) / len(recent_window)) if recent_window else 0
+        volatility = 0.0 if mean_val == 0 else min(1.0, abs(demand_val - mean_val) / max(mean_val, 1.0))
+        l = logistics_by_day.get(day, {})
+        r = risk_by_day.get(day, {})
+        avg_delay = _safe_float(l.get("avg_delay"), 0)
+        on_time_rate = _safe_float(l.get("on_time_rate"), 0.85)
+
+        weather_severity = min(1.0, _safe_float(r.get("weather_events"), 0) * 0.2)
+        geopolitical_risk = min(1.0, _safe_float(r.get("geo_events"), 0) * 0.2)
+        transportation_issues = min(1.0, (_safe_float(r.get("transport_events"), 0) * 0.2) + (avg_delay / 10.0))
+        disruption_occurred = (
+            _safe_float(r.get("high_events"), 0) > 0
+            or on_time_rate < 0.70
+            or avg_delay > 3.0
+        )
+
+        historical.append(
+            {
+                "supplier_performance": max(0.0, min(1.0, supplier_perf)),
+                "inventory_levels": max(0.0, min(1.0, inventory_level)),
+                "demand_volatility": max(0.0, min(1.0, volatility)),
+                "weather_severity": weather_severity,
+                "geopolitical_risk": geopolitical_risk,
+                "transportation_issues": max(0.0, min(1.0, transportation_issues)),
+                "disruption_occurred": bool(disruption_occurred),
+            }
+        )
+
+    current = historical[-1] if historical else None
+    return historical, current
+
+
+def _extract_query_tokens(query):
+    tokens = re.findall(r"[a-zA-Z0-9_]+", str(query).lower())
+    stop = {
+        "the",
+        "and",
+        "for",
+        "with",
+        "from",
+        "this",
+        "that",
+        "what",
+        "how",
+        "are",
+        "is",
+        "was",
+        "were",
+        "have",
+        "has",
+        "about",
+        "show",
+        "tell",
+        "please",
+    }
+    return [t for t in tokens if len(t) > 2 and t not in stop][:8]
+
+
+def _find_context_rows(db, collection_name, tokens, fields, limit=5):
+    if not tokens:
+        return []
+    clauses = []
+    for token in tokens:
+        safe = re.escape(token)
+        for field in fields:
+            clauses.append({field: {"$regex": safe, "$options": "i"}})
+    query = {"$or": clauses} if clauses else {}
+    return list(db[collection_name].find(query, {"_id": 0}).limit(limit))
 
 @extend_schema(tags=['Core'])
 @api_view(['GET'])
@@ -126,42 +314,72 @@ def dashboard_data(request):
 @permission_classes([AllowAny])
 @csrf_exempt
 def demand_forecasts(request):
-    """Generate demand forecasts using AI"""
+    """Generate demand forecasts using MongoDB demand history."""
     try:
-        # Initialize forecaster
-        forecaster = SupplyChainForecaster()
-        
-        # Generate mock historical data
-        historical_data = generate_mock_historical_data(days=365)
-        
-        # Train model
-        training_results = forecaster.train(historical_data)
-        
-        # Generate forecasts
+        data_source = SupplyChainDataSource()
+        historical_data = data_source.get_demand_data(days=365)
+        if len(historical_data) < 7:
+            return JsonResponse(
+                {
+                    "error": "Insufficient demand history in MongoDB",
+                    "message": "Need at least 7 days of sales order demand data",
+                    "forecasts": [],
+                },
+                status=400,
+            )
+
+        recent_values = [max(0, int(_safe_float(d.get("demand"), 0))) for d in historical_data]
         current_data = {
-            'current_demand': historical_data[-1]['demand'],
-            'demand_7_days_ago': historical_data[-8]['demand'] if len(historical_data) > 7 else 0,
-            'demand_30_days_ago': historical_data[-31]['demand'] if len(historical_data) > 30 else 0,
-            'rolling_mean_7': sum(d['demand'] for d in historical_data[-7:]) / 7,
-            'rolling_mean_30': sum(d['demand'] for d in historical_data[-30:]) / 30,
+            "current_demand": recent_values[-1],
+            "demand_7_days_ago": recent_values[-8] if len(recent_values) > 7 else recent_values[0],
+            "demand_30_days_ago": recent_values[-31] if len(recent_values) > 30 else recent_values[0],
+            "rolling_mean_7": _moving_avg(recent_values, 7),
+            "rolling_mean_30": _moving_avg(recent_values, 30),
         }
-        
-        forecasts = forecaster.forecast(current_data, days_ahead=30)
-        
+
+        forecaster = SupplyChainForecaster()
+        use_fallback = len(historical_data) < 45
+        if use_fallback:
+            forecasts = _build_baseline_forecast(historical_data, days_ahead=30)
+            training_results = {
+                "test_accuracy": None,
+                "feature_importance": {},
+                "model_type": "baseline_moving_average",
+            }
+        else:
+            training_results = forecaster.train(historical_data)
+            forecasts = forecaster.forecast(current_data, days_ahead=30)
+
         result = {
-            'forecasts': forecasts[:10],  # Return first 10 days
-            'model_accuracy': training_results['test_accuracy'],
-            'feature_importance': training_results['feature_importance']
+            "forecasts": forecasts[:10],
+            "model_accuracy": training_results.get("test_accuracy"),
+            "feature_importance": training_results.get("feature_importance", {}),
+            "model_type": training_results.get("model_type", "random_forest"),
+            "data_points_used": len(historical_data),
+            "mongodb_only": True,
         }
 
         db = get_db()
         if db is not None:
-            db.forecast_runs.insert_one({
-                'created_at': timezone.now().isoformat(),
-                'result': result,
-            })
+            db.forecast_runs.insert_one(
+                {
+                    "created_at": timezone.now().isoformat(),
+                    "data_points_used": len(historical_data),
+                    "result": result,
+                    "mongodb_only": True,
+                }
+            )
 
         return JsonResponse(result)
+    except ValueError as e:
+        return JsonResponse(
+            {
+                "error": "MongoDB connection required",
+                "message": str(e),
+                "forecasts": [],
+            },
+            status=503,
+        )
     except Exception as e:
         return JsonResponse({
             'error': str(e),
@@ -173,76 +391,107 @@ def demand_forecasts(request):
 @permission_classes([AllowAny])
 @csrf_exempt
 def risk_assessment(request):
-    """Generate risk assessment using AI"""
+    """Generate risk assessment fully from MongoDB data."""
     try:
-        # Initialize risk scorer
+        data_source = SupplyChainDataSource()
         risk_scorer = SupplyChainRiskScorer()
-        
-        # Generate mock supplier data
-        suppliers = generate_mock_supplier_data()
-        
-        # Generate mock inventory data
-        inventory_data = [
-            {
-                'id': f'item_{i}',
-                'name': f'Product {i}',
-                'quantity': 100 - i * 10,
-                'min_stock_level': 20,
-                'unit_price': 50 + i * 5,
-                'category': 'electronics' if i % 2 == 0 else 'machinery',
-                'days_since_last_sale': i * 15,
-                'daily_demand': 5 + i
-            }
-            for i in range(10)
-        ]
-        
-        # Calculate supplier risks
-        supplier_risks = [risk_scorer.calculate_supplier_risk(supplier) for supplier in suppliers]
-        
-        # Calculate inventory risks
-        inventory_risks = risk_scorer.calculate_inventory_risk(inventory_data)
-        
-        # Predict supply chain disruptions
-        historical_data = [
-            {
-                'supplier_performance': 0.8 + i * 0.02,
-                'inventory_levels': 0.7 + i * 0.01,
-                'demand_volatility': 0.3 + i * 0.05,
-                'weather_severity': 0.2,
-                'geopolitical_risk': 0.1,
-                'transportation_issues': 0.15,
-                'disruption_occurred': i % 5 == 0
-            }
-            for i in range(50)
-        ]
-        
-        current_conditions = {
-            'supplier_performance': 0.85,
-            'inventory_levels': 0.75,
-            'demand_volatility': 0.4,
-            'weather_severity': 0.3,
-            'geopolitical_risk': 0.15,
-            'transportation_issues': 0.2
-        }
-        
-        disruption_prediction = risk_scorer.predict_supply_chain_disruptions(
-            historical_data, current_conditions
-        )
-        
-        result = {
-            'risks': inventory_risks[:5],  # Return top 5
-            'disruption_prediction': disruption_prediction,
-            'overall_risk_score': disruption_prediction.get('disruption_probability', 0)
-        }
+
+        suppliers = data_source.get_supplier_data()
+        inventory_raw = data_source.get_inventory_data()
+        inventory_data = _normalize_inventory_for_risk(inventory_raw)
+        demand_data = data_source.get_demand_data(days=120)
+        logistics_data = data_source.get_logistics_data(days=120)
 
         db = get_db()
+        risk_events = []
         if db is not None:
-            db.risk_assessments.insert_one({
-                'created_at': timezone.now().isoformat(),
-                'result': result,
-            })
+            risk_events = list(db.risk_events.find({}, {"_id": 0}).sort("created_at", -1).limit(1000))
+
+        supplier_risks = [risk_scorer.calculate_supplier_risk(supplier) for supplier in suppliers]
+        inventory_risks = risk_scorer.calculate_inventory_risk(inventory_data)
+
+        avg_supplier_perf = (
+            sum(_safe_float(s.get("on_time_delivery_rate"), 0.9) for s in suppliers) / len(suppliers)
+            if suppliers
+            else 0.9
+        )
+        inventory_level = (
+            sum(
+                min(
+                    1.0,
+                    _safe_float(i.get("quantity_on_hand"), 0)
+                    / max(_safe_float(i.get("reorder_point"), 1), 1.0),
+                )
+                for i in inventory_raw
+            )
+            / len(inventory_raw)
+            if inventory_raw
+            else 0.8
+        )
+
+        historical_data, current_conditions = _build_disruption_features(
+            demand_data=demand_data,
+            logistics_data=logistics_data,
+            risk_events=risk_events,
+            supplier_perf=avg_supplier_perf,
+            inventory_level=inventory_level,
+        )
+
+        if len(historical_data) >= 10 and current_conditions:
+            disruption_prediction = risk_scorer.predict_supply_chain_disruptions(
+                historical_data, current_conditions
+            )
+        else:
+            heuristic = (
+                (1.0 - avg_supplier_perf) * 40.0
+                + (1.0 - inventory_level) * 25.0
+                + (len([e for e in risk_events if str(e.get("severity", "")).upper() in {"HIGH", "CRITICAL"}]) / 10.0)
+            )
+            heuristic = max(0.0, min(100.0, heuristic))
+            disruption_prediction = {
+                "disruption_probability": round(heuristic, 2),
+                "risk_level": risk_scorer._get_risk_level(heuristic),
+                "model_accuracy": None,
+                "scenarios": [],
+                "recommended_actions": risk_scorer._generate_recommendations(heuristic),
+                "method": "heuristic",
+            }
+
+        result = {
+            "risks": inventory_risks[:5],
+            "supplier_risks": sorted(supplier_risks, key=lambda x: x.get("risk_score", 0), reverse=True)[:5],
+            "disruption_prediction": disruption_prediction,
+            "overall_risk_score": disruption_prediction.get("disruption_probability", 0),
+            "data_points": {
+                "suppliers": len(suppliers),
+                "inventory_items": len(inventory_data),
+                "demand_days": len(demand_data),
+                "logistics_days": len(logistics_data),
+                "risk_events": len(risk_events),
+                "disruption_training_rows": len(historical_data),
+            },
+            "mongodb_only": True,
+        }
+
+        if db is not None:
+            db.risk_assessments.insert_one(
+                {
+                    "created_at": timezone.now().isoformat(),
+                    "result": result,
+                    "mongodb_only": True,
+                }
+            )
 
         return JsonResponse(result)
+    except ValueError as e:
+        return JsonResponse(
+            {
+                "error": "MongoDB connection required",
+                "message": str(e),
+                "risks": [],
+            },
+            status=503,
+        )
     except Exception as e:
         return JsonResponse({
             'error': str(e),
@@ -254,35 +503,167 @@ def risk_assessment(request):
 @permission_classes([AllowAny])
 @csrf_exempt
 def copilot_chat(request):
-    """AI Copilot chat endpoint"""
+    """DB-driven copilot chat endpoint using MongoDB operational data."""
     try:
-        print(f"Request body: {request.body}")
         data = json.loads(request.body)
-        print(f"Parsed data: {data}")
         user_query = data.get('query', '')
-        print(f"User query: '{user_query}'")
         
         if not user_query:
             return JsonResponse({
                 'error': 'Query is required'
             }, status=400)
-        
-        # Initialize AI Copilot
-        copilot = SupplyChainAICopilot()
-        
-        # Load knowledge base
-        knowledge_base = initialize_knowledge_base()
-        copilot.load_knowledge_base(knowledge_base)
-        
-        # Generate response
-        response = copilot.generate_response(user_query)
-        
+
+        db = get_db()
+        if db is None:
+            return JsonResponse(
+                {
+                    "error": "MongoDB connection required",
+                    "response": "MongoDB n'est pas configure, impossible de repondre avec des donnees reelles.",
+                },
+                status=503,
+            )
+
+        tokens = _extract_query_tokens(user_query)
+        query_lower = str(user_query).lower()
+
+        inventory_count = db.inventory_items.count_documents({})
+        suppliers_count = db.suppliers.count_documents({})
+        po_pending = db.purchase_orders.count_documents({"status": {"$in": ["pending", "draft", "submitted"]}})
+        so_open = db.sales_orders.count_documents({"status": {"$in": ["pending", "confirmed", "shipped"]}})
+        open_risks = db.risk_events.count_documents({"status": {"$in": ["OPEN", "INVESTIGATING", "MITIGATING"]}})
+
+        low_stock = []
+        for item in db.inventory_items.find({}, {"_id": 0}).limit(200):
+            qty = int(_safe_float(item.get("quantity", item.get("quantity_on_hand")), 0))
+            threshold = int(_safe_float(item.get("reorder_point", item.get("minimum_stock_level")), 0))
+            if qty <= threshold:
+                low_stock.append(
+                    {
+                        "product_name": item.get("product_name") or item.get("name") or item.get("sku"),
+                        "quantity": qty,
+                        "reorder_point": threshold,
+                    }
+                )
+        low_stock = sorted(low_stock, key=lambda x: x["quantity"])[:5]
+
+        context_used = []
+        response_parts = []
+        response_parts.append(
+            (
+                "Snapshot actuel: "
+                f"{inventory_count} items inventaire, {suppliers_count} fournisseurs, "
+                f"{po_pending} purchase orders en attente, {so_open} sales orders ouverts, "
+                f"{open_risks} risques actifs."
+            )
+        )
+
+        if any(k in query_lower for k in ["stock", "inventory", "inventaire", "sku", "warehouse"]):
+            context_used.append({"source": "inventory_items", "rows": low_stock})
+            if low_stock:
+                top = "; ".join(
+                    f"{row['product_name']} (qty={row['quantity']}, reorder={row['reorder_point']})"
+                    for row in low_stock[:3]
+                )
+                response_parts.append(f"Top low-stock: {top}.")
+            else:
+                response_parts.append("Aucun low-stock detecte selon les seuils de reorder point.")
+
+        if any(k in query_lower for k in ["order", "purchase", "sales", "commande"]):
+            recent_po = list(db.purchase_orders.find({}, {"_id": 0, "order_number": 1, "status": 1, "total_amount": 1}).sort("created_at", -1).limit(3))
+            recent_so = list(db.sales_orders.find({}, {"_id": 0, "order_number": 1, "status": 1, "total_amount": 1}).sort("created_at", -1).limit(3))
+            context_used.append({"source": "purchase_orders", "rows": recent_po})
+            context_used.append({"source": "sales_orders", "rows": recent_so})
+            if recent_po:
+                response_parts.append(
+                    "PO recentes: "
+                    + "; ".join(f"{d.get('order_number', 'N/A')} [{d.get('status', 'N/A')}]" for d in recent_po)
+                    + "."
+                )
+            if recent_so:
+                response_parts.append(
+                    "SO recentes: "
+                    + "; ".join(f"{d.get('order_number', 'N/A')} [{d.get('status', 'N/A')}]" for d in recent_so)
+                    + "."
+                )
+
+        if any(k in query_lower for k in ["risk", "risque", "anomaly", "anomal"]):
+            recent_risks = list(
+                db.risk_events.find({}, {"_id": 0, "title": 1, "severity": 1, "status": 1, "risk_score": 1})
+                .sort("created_at", -1)
+                .limit(5)
+            )
+            context_used.append({"source": "risk_events", "rows": recent_risks})
+            if recent_risks:
+                response_parts.append(
+                    "Risques recents: "
+                    + "; ".join(
+                        f"{r.get('title', 'N/A')} ({r.get('severity', 'N/A')}, score={_safe_float(r.get('risk_score'), 0):.2f})"
+                        for r in recent_risks[:3]
+                    )
+                    + "."
+                )
+
+        if any(k in query_lower for k in ["supplier", "fournisseur", "vendor"]):
+            supplier_hits = _find_context_rows(
+                db=db,
+                collection_name="suppliers",
+                tokens=tokens,
+                fields=["name", "country", "category"],
+                limit=5,
+            )
+            context_used.append({"source": "suppliers", "rows": supplier_hits})
+            if supplier_hits:
+                response_parts.append(
+                    "Fournisseurs trouves: "
+                    + "; ".join(f"{s.get('name', 'N/A')} ({s.get('country', 'N/A')})" for s in supplier_hits[:3])
+                    + "."
+                )
+
+        if any(k in query_lower for k in ["forecast", "demand", "prevision"]):
+            last_7_days = (timezone.now() - timezone.timedelta(days=7)).isoformat()
+            recent_demand_docs = list(
+                db.sales_orders.find(
+                    {"created_at": {"$gte": last_7_days}},
+                    {"_id": 0, "total": 1, "total_amount": 1, "created_at": 1},
+                )
+            )
+            demand_total = sum(_safe_float(d.get("total_amount", d.get("total")), 0) for d in recent_demand_docs)
+            context_used.append({"source": "sales_orders_recent_7d", "rows": recent_demand_docs[:5]})
+            response_parts.append(
+                f"Demande 7 derniers jours (proxy total sales orders): {demand_total:.2f}."
+            )
+
+        if len(context_used) <= 1 and tokens:
+            generic_hits = []
+            generic_hits.extend(_find_context_rows(db, "products", tokens, ["name", "sku", "description"], limit=2))
+            generic_hits.extend(_find_context_rows(db, "inventory_items", tokens, ["product_name", "product_sku", "location"], limit=2))
+            if generic_hits:
+                context_used.append({"source": "generic_search", "rows": generic_hits})
+                response_parts.append(
+                    "Correspondances trouvees: "
+                    + "; ".join(
+                        (row.get("product_name") or row.get("name") or row.get("sku") or "N/A")
+                        for row in generic_hits[:4]
+                    )
+                    + "."
+                )
+
+        confidence = min(0.95, 0.5 + (0.1 * len(context_used)))
+        response = {
+            "response": " ".join(response_parts),
+            "context_used": context_used,
+            "timestamp": timezone.now().isoformat(),
+            "confidence": round(confidence, 2),
+            "mongodb_only": True,
+        }
+
         db = get_db()
         if db is not None:
             db.copilot_chats.insert_one({
                 'created_at': timezone.now().isoformat(),
                 'query': user_query,
                 'response': response,
+                'mongodb_only': True,
             })
 
         return JsonResponse(response)

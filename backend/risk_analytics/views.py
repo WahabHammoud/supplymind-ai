@@ -166,6 +166,30 @@ def _parse_dt(value):
         return None
 
 
+def _effective_risk_score(doc):
+    """Return a stable risk score even when risk_score is missing/zero."""
+    explicit = _amount(doc.get("risk_score"))
+    if explicit > 0:
+        return explicit
+
+    probability = _amount(doc.get("probability"))
+    impact = _amount(doc.get("impact_score", doc.get("impact")))
+    if probability > 0 and impact > 0:
+        # If both values look like normalized ratios, upscale to a 0-10 band.
+        if probability <= 1.0 and impact <= 1.0:
+            return round(probability * impact * 10.0, 4)
+        return round(probability * impact, 4)
+
+    severity = str(doc.get("severity", "")).upper()
+    severity_fallback = {
+        "CRITICAL": 8.0,
+        "HIGH": 6.0,
+        "MEDIUM": 4.0,
+        "LOW": 2.0,
+    }
+    return severity_fallback.get(severity, 0.0)
+
+
 class BaseMongoViewSet(viewsets.ViewSet):
     collection_name = ""
     serializer_class = None
@@ -550,6 +574,10 @@ class AnalyticsViewSet(viewsets.ViewSet):
         anomaly_docs = [_doc(d) for d in cols["anomaly"].find()]
         mitigation_docs = [_doc(d) for d in cols["mitigation"].find()]
         kpi_docs = [_doc(d) for d in cols["kpi"].find()]
+
+        # Ensure risk_score is usable for analytics and UI even when source docs omit it.
+        for d in risk_docs:
+            d["risk_score"] = _effective_risk_score(d)
 
         total_risk = len(risk_docs)
         high_sev = sum(1 for d in risk_docs if d.get("severity") in ["HIGH", "CRITICAL"])

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { riskService } from '../../services/riskService';
-import { RiskEvent, RiskMitigation } from '../../types';
+import { RiskEvent } from '../../types';
 import { 
   ExclamationTriangleIcon, 
   ShieldCheckIcon,
@@ -10,7 +10,19 @@ import {
 
 const RiskAnalytics: React.FC = () => {
   const [riskEvents, setRiskEvents] = useState<RiskEvent[]>([]);
-  const [mitigations, setMitigations] = useState<RiskMitigation[]>([]);
+  const [dashboardStats, setDashboardStats] = useState<{
+    totalRiskEvents: number;
+    highSeverityEvents: number;
+    criticalAnomalies: number;
+    activeMitigations: number;
+    avgRiskScore: number;
+  }>({
+    totalRiskEvents: 0,
+    highSeverityEvents: 0,
+    criticalAnomalies: 0,
+    activeMitigations: 0,
+    avgRiskScore: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [selectedRisk, setSelectedRisk] = useState<RiskEvent | null>(null);
 
@@ -20,17 +32,21 @@ const RiskAnalytics: React.FC = () => {
 
   const fetchData = async () => {
     try {
-      const [risks, mits] = await Promise.all([
+      const [dashboard, risks] = await Promise.all([
+        riskService.getDashboardAnalytics(),
         riskService.getRiskEvents(),
-        riskService.getRiskMitigations(),
       ]);
       
-      // Handle paginated responses
       const risksArray = Array.isArray(risks) ? risks : risks.results || [];
-      const mitigationsArray = Array.isArray(mits) ? mits : mits.results || [];
-      
-      setRiskEvents(risksArray);
-      setMitigations(mitigationsArray);
+      const dashboardRecentEvents = Array.isArray(dashboard?.recent_events) ? dashboard.recent_events : [];
+      setRiskEvents(dashboardRecentEvents.length > 0 ? dashboardRecentEvents : risksArray);
+      setDashboardStats({
+        totalRiskEvents: Number(dashboard?.total_risk_events || risksArray.length || 0),
+        highSeverityEvents: Number(dashboard?.high_severity_events || 0),
+        criticalAnomalies: Number(dashboard?.critical_anomalies || 0),
+        activeMitigations: Number(dashboard?.active_mitigations || 0),
+        avgRiskScore: Number(dashboard?.avg_risk_score || 0),
+      });
     } catch (error) {
       console.error('Error fetching risk data:', error);
     } finally {
@@ -59,8 +75,7 @@ const RiskAnalytics: React.FC = () => {
     }
   };
 
-  const activeRisks = riskEvents.filter(r => r.status === 'OPEN' || r.status === 'INVESTIGATING');
-  const criticalRisks = riskEvents.filter(r => r.severity === 'CRITICAL' && r.status !== 'RESOLVED');
+  const criticalRisks = riskEvents.filter(r => r.severity === 'CRITICAL' && r.status !== 'RESOLVED' && r.status !== 'CLOSED');
 
   if (loading) {
     return (
@@ -91,8 +106,8 @@ const RiskAnalytics: React.FC = () => {
               <ExclamationTriangleIcon className="h-6 w-6 text-white" />
             </div>
             <div className="ml-4">
-              <p className="text-sm font-medium text-gray-600">Active Risks</p>
-              <p className="text-2xl font-semibold text-gray-900">{activeRisks.length}</p>
+              <p className="text-sm font-medium text-gray-600">Total Risk Events</p>
+              <p className="text-2xl font-semibold text-gray-900">{dashboardStats.totalRiskEvents}</p>
             </div>
           </div>
         </div>
@@ -103,8 +118,8 @@ const RiskAnalytics: React.FC = () => {
               <ExclamationTriangleIcon className="h-6 w-6 text-white" />
             </div>
             <div className="ml-4">
-              <p className="text-sm font-medium text-gray-600">Critical Risks</p>
-              <p className="text-2xl font-semibold text-gray-900">{criticalRisks.length}</p>
+              <p className="text-sm font-medium text-gray-600">High Severity Events</p>
+              <p className="text-2xl font-semibold text-gray-900">{dashboardStats.highSeverityEvents}</p>
             </div>
           </div>
         </div>
@@ -116,7 +131,7 @@ const RiskAnalytics: React.FC = () => {
             </div>
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-600">Mitigations</p>
-              <p className="text-2xl font-semibold text-gray-900">{mitigations.length}</p>
+              <p className="text-2xl font-semibold text-gray-900">{dashboardStats.activeMitigations}</p>
             </div>
           </div>
         </div>
@@ -127,9 +142,9 @@ const RiskAnalytics: React.FC = () => {
               <ShieldCheckIcon className="h-6 w-6 text-white" />
             </div>
             <div className="ml-4">
-              <p className="text-sm font-medium text-gray-600">Resolved</p>
+              <p className="text-sm font-medium text-gray-600">Avg Risk Score</p>
               <p className="text-2xl font-semibold text-gray-900">
-                {riskEvents.filter(r => r.status === 'RESOLVED').length}
+                {dashboardStats.avgRiskScore.toFixed(2)}
               </p>
             </div>
           </div>
@@ -137,13 +152,13 @@ const RiskAnalytics: React.FC = () => {
       </div>
 
       {/* Critical Risks Alert */}
-      {criticalRisks.length > 0 && (
+      {(dashboardStats.criticalAnomalies > 0 || criticalRisks.length > 0) && (
         <div className="card mb-8 border-l-4 border-red-500 bg-red-50">
           <div className="flex items-center">
             <ExclamationTriangleIcon className="h-6 w-6 text-red-500 mr-3" />
             <div>
               <h3 className="text-lg font-medium text-red-900">Critical Risks Require Immediate Attention</h3>
-              <p className="text-red-700">You have {criticalRisks.length} critical risk(s) that need immediate action.</p>
+              <p className="text-red-700">You have {dashboardStats.criticalAnomalies} critical anomaly/risk signal(s) that need immediate action.</p>
             </div>
           </div>
         </div>
@@ -196,7 +211,7 @@ const RiskAnalytics: React.FC = () => {
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {risk.risk_score.toFixed(1)}
+                    {Number(risk.risk_score || 0).toFixed(1)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                     <button
@@ -238,7 +253,7 @@ const RiskAnalytics: React.FC = () => {
                 </span>
               </div>
               <div>
-                <span className="font-medium">Risk Score:</span> {selectedRisk.risk_score.toFixed(1)}
+                <span className="font-medium">Risk Score:</span> {Number(selectedRisk.risk_score || 0).toFixed(1)}
               </div>
               <div>
                 <span className="font-medium">Description:</span> {selectedRisk.description || 'No description provided'}
