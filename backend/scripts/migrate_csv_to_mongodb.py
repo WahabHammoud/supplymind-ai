@@ -8,7 +8,7 @@ import os
 import sys
 import logging
 from datetime import datetime
-from typing import Dict, Any
+from typing import Dict, Any, List
 
 # Load environment variables from .env file
 try:
@@ -130,7 +130,9 @@ class CSVToMongoMigrator:
             
             for row in reader:
                 processed_record = processor(row)
-                if processed_record:
+                if isinstance(processed_record, list):
+                    records.extend([r for r in processed_record if r])
+                elif processed_record:
                     records.append(processed_record)
             
             # Insert records in batches
@@ -220,21 +222,106 @@ class CSVToMongoMigrator:
         }
     
     def _process_supplier_kpis(self, row: Dict[str, str]) -> Dict[str, Any]:
-        """Process supplier KPI record"""
-        return {
-            'supplier_id': row.get('supplier_id', ''),
-            'period': row.get('period', ''),
-            'total_orders': int(row.get('total_orders', 0) or 0),
-            'on_time_orders': int(row.get('on_time_orders', 0) or 0),
-            'total_value': float(row.get('total_value', 0) or 0),
-            'avg_lead_time': float(row.get('avg_lead_time', 0) or 0),
-            'quality_score': float(row.get('quality_score', 0) or 0),
-            'financial_risk_score': float(row.get('financial_risk_score', 0) or 0),
-            'dependency_ratio': float(row.get('dependency_ratio', 0) or 0),
-            'order_count': int(row.get('order_count', 0) or 0),
-            'created_at': row.get('created_at', ''),
-            'updated_at': row.get('updated_at', '')
+        """Process supplier KPI record (supports legacy and current CSV schemas)."""
+        supplier_id = row.get('supplier_id', '')
+        if not supplier_id:
+            return []
+
+        created_at = row.get('created_at', '')
+        updated_at = row.get('updated_at', '')
+        period_raw = row.get('period', '') or row.get('kpi_date', '')
+        period_end = period_raw[:10] if period_raw else ''
+        period_start = f"{period_end[:7]}-01" if len(period_end) >= 7 else ''
+        base_id = row.get('id', '')
+
+        def _f(value, default=None):
+            if value is None or value == '':
+                return default
+            try:
+                return float(value)
+            except Exception:
+                return default
+
+        def _i(value, default=None):
+            if value is None or value == '':
+                return default
+            try:
+                return int(float(value))
+            except Exception:
+                return default
+
+        # Read both legacy and current schema fields.
+        on_time_rate = _f(row.get('on_time_delivery_rate'))
+        defect_rate = _f(row.get('defect_rate'))
+        lead_time_days = _f(row.get('lead_time_days', row.get('avg_lead_time')))
+        fulfillment_rate = _f(row.get('fulfillment_rate'))
+        backlog_orders = _i(row.get('backlog_orders'))
+        total_orders = _i(row.get('total_orders', row.get('order_count')))
+        on_time_orders = _i(row.get('on_time_orders'))
+        total_value = _f(row.get('total_value'))
+        quality_score = _f(row.get('quality_score'))
+        if quality_score is None and defect_rate is not None:
+            quality_score = max(0.0, min(1.0, 1.0 - defect_rate))
+        financial_risk_score = _f(row.get('financial_risk_score'))
+        dependency_ratio = _f(row.get('dependency_ratio'))
+
+        if on_time_orders is None and on_time_rate is not None and total_orders is not None:
+            on_time_orders = int(round(on_time_rate * total_orders))
+
+        metric_rows: List[Dict[str, Any]] = []
+        metric_specs = [
+            ('on_time_delivery_rate', on_time_rate, 0.95, '%'),
+            ('quality_score', quality_score, 0.95, '%'),
+            ('lead_time_days', lead_time_days, None, 'days'),
+            ('fulfillment_rate', fulfillment_rate, 0.97, '%'),
+            ('backlog_orders', backlog_orders, None, 'count'),
+            ('financial_risk_score', financial_risk_score, None, 'score'),
+            ('dependency_ratio', dependency_ratio, 0.50, 'ratio'),
+        ]
+
+        for metric_name, metric_value, target_value, unit in metric_specs:
+            if metric_value is None:
+                continue
+            rec_id = f"{base_id}_{metric_name}" if base_id else f"{supplier_id}_{period_end}_{metric_name}"
+            metric_rows.append(
+                {
+                    'id': rec_id,
+                    'supplier_id': supplier_id,
+                    'kpi_type': metric_name,
+                    'value': float(metric_value),
+                    'target_value': target_value,
+                    'unit': unit,
+                    'period_start': period_start,
+                    'period_end': period_end,
+                    'period': period_raw,
+                    'tenant_id': row.get('tenant_id', ''),
+                    'created_at': created_at,
+                    'updated_at': updated_at,
+                }
+            )
+
+        # Keep one aggregate compatibility row for older code paths, but avoid forced zero defaults.
+        compatibility_row = {
+            'id': f"{base_id}_aggregate" if base_id else f"{supplier_id}_{period_end}_aggregate",
+            'supplier_id': supplier_id,
+            'period': period_raw,
+            'period_start': period_start,
+            'period_end': period_end,
+            'total_orders': total_orders if total_orders is not None else 0,
+            'on_time_orders': on_time_orders if on_time_orders is not None else 0,
+            'total_value': total_value if total_value is not None else 0.0,
+            'avg_lead_time': lead_time_days if lead_time_days is not None else 0.0,
+            'quality_score': quality_score if quality_score is not None else 0.0,
+            # Use neutral defaults instead of hard-zero when not provided in source CSV.
+            'financial_risk_score': financial_risk_score if financial_risk_score is not None else 50.0,
+            'dependency_ratio': dependency_ratio if dependency_ratio is not None else 0.5,
+            'order_count': total_orders if total_orders is not None else 0,
+            'tenant_id': row.get('tenant_id', ''),
+            'created_at': created_at,
+            'updated_at': updated_at,
         }
+        metric_rows.append(compatibility_row)
+        return metric_rows
     
     def _process_purchase_orders(self, row: Dict[str, str]) -> Dict[str, Any]:
         """Process purchase order record"""

@@ -6,15 +6,192 @@ import warnings
 warnings.filterwarnings('ignore')
 
 class StatisticalAnomalyDetector:
-    """Statistical methods for anomaly detection"""
+    """Statistical methods for anomaly detection with adaptive parameters"""
     
     def __init__(self):
         self.method_params = {
-            'z_score': {'threshold': 2.5},
-            'iqr': {'multiplier': 1.5},
-            'modified_z_score': {'threshold': 3.5},
+            'z_score': {'base_threshold': 2.5, 'min_threshold': 1.5, 'max_threshold': 3.5},
+            'iqr': {'base_multiplier': 1.5, 'min_multiplier': 1.0, 'max_multiplier': 2.5},
+            'modified_z_score': {'base_threshold': 3.5, 'min_threshold': 2.5, 'max_threshold': 4.5},
             'grubbs_test': {'alpha': 0.05}
         }
+    
+    def detect_adaptive_z_score_anomalies(self, data: List[float], 
+                                         volatility_adjustment: bool = True) -> List[int]:
+        """Detect anomalies using adaptive Z-score method"""
+        if len(data) < 3:
+            return []
+        
+        data_array = np.array(data)
+        mean_val = np.mean(data_array)
+        std_val = np.std(data_array)
+        
+        if std_val == 0:
+            return []
+        
+        # Calculate adaptive threshold based on data characteristics
+        base_threshold = self.method_params['z_score']['base_threshold']
+        
+        if volatility_adjustment:
+            # Adjust threshold based on coefficient of variation
+            cv = std_val / abs(mean_val) if mean_val != 0 else 0
+            if cv > 0.3:  # High volatility
+                adaptive_threshold = base_threshold * 1.3
+            elif cv < 0.1:  # Low volatility
+                adaptive_threshold = base_threshold * 0.8
+            else:
+                adaptive_threshold = base_threshold
+        else:
+            adaptive_threshold = base_threshold
+        
+        # Ensure threshold stays within bounds
+        min_thresh = self.method_params['z_score']['min_threshold']
+        max_thresh = self.method_params['z_score']['max_threshold']
+        adaptive_threshold = max(min_thresh, min(max_thresh, adaptive_threshold))
+        
+        z_scores = np.abs((data_array - mean_val) / std_val)
+        anomaly_indices = np.where(z_scores > adaptive_threshold)[0]
+        
+        return anomaly_indices.tolist()
+    
+    def detect_supplier_adaptive_anomalies(self, supplier_data: List[Dict], 
+                                         metric_name: str,
+                                         historical_window: int = 90) -> List[Dict]:
+        """Detect anomalies specifically for supplier metrics with adaptive parameters"""
+        
+        if not supplier_data:
+            return []
+        
+        # Extract metric values and timestamps
+        df = pd.DataFrame(supplier_data)
+        if metric_name not in df.columns:
+            return []
+        
+        values = df[metric_name].dropna().tolist()
+        if len(values) < 3:
+            return []
+        
+        anomalies = []
+        
+        # 1. Adaptive Z-score detection
+        z_score_indices = self.detect_adaptive_z_score_anomalies(values)
+        for idx in z_score_indices:
+            anomalies.append({
+                'type': 'statistical_anomaly',
+                'method': 'adaptive_z_score',
+                'index': idx,
+                'value': values[idx],
+                'metric': metric_name,
+                'explanation': f"Adaptive Z-score anomaly detected in {metric_name}"
+            })
+        
+        # 2. Adaptive IQR detection
+        iqr_indices = self.detect_adaptive_iqr_anomalies(values)
+        for idx in iqr_indices:
+            anomalies.append({
+                'type': 'statistical_anomaly',
+                'method': 'adaptive_iqr',
+                'index': idx,
+                'value': values[idx],
+                'metric': metric_name,
+                'explanation': f"Adaptive IQR anomaly detected in {metric_name}"
+            })
+        
+        # 3. Rolling window detection
+        rolling_indices = self.detect_rolling_window_anomalies(values, window_size=min(30, len(values)//3))
+        for idx in rolling_indices:
+            anomalies.append({
+                'type': 'statistical_anomaly',
+                'method': 'rolling_window',
+                'index': idx,
+                'value': values[idx],
+                'metric': metric_name,
+                'explanation': f"Rolling window anomaly detected in {metric_name}"
+            })
+        
+        return anomalies
+    
+    def detect_adaptive_iqr_anomalies(self, data: List[float]) -> List[int]:
+        """Detect anomalies using adaptive IQR method"""
+        if len(data) < 4:
+            return []
+        
+        data_array = np.array(data)
+        Q1 = np.percentile(data_array, 25)
+        Q3 = np.percentile(data_array, 75)
+        IQR = Q3 - Q1
+        
+        if IQR == 0:
+            return []
+        
+        # Adaptive multiplier based on data skewness
+        base_multiplier = self.method_params['iqr']['base_multiplier']
+        
+        # Calculate skewness
+        skewness = self._calculate_skewness(data_array)
+        
+        # Adjust multiplier based on skewness
+        if abs(skewness) > 1.0:  # High skewness
+            adaptive_multiplier = base_multiplier * 1.2
+        elif abs(skewness) < 0.5:  # Low skewness (symmetric)
+            adaptive_multiplier = base_multiplier * 0.9
+        else:
+            adaptive_multiplier = base_multiplier
+        
+        # Ensure multiplier stays within bounds
+        min_mult = self.method_params['iqr']['min_multiplier']
+        max_mult = self.method_params['iqr']['max_multiplier']
+        adaptive_multiplier = max(min_mult, min(max_mult, adaptive_multiplier))
+        
+        lower_bound = Q1 - adaptive_multiplier * IQR
+        upper_bound = Q3 + adaptive_multiplier * IQR
+        
+        anomaly_indices = np.where((data_array < lower_bound) | (data_array > upper_bound))[0]
+        
+        return anomaly_indices.tolist()
+    
+    def detect_rolling_window_anomalies(self, data: List[float], 
+                                       window_size: int = 14,
+                                       threshold_multiplier: float = 2.0) -> List[int]:
+        """Detect anomalies using rolling window approach"""
+        if len(data) < window_size + 1:
+            return []
+        
+        data_array = np.array(data)
+        anomaly_indices = []
+        
+        for i in range(window_size, len(data_array)):
+            window_data = data_array[i-window_size:i]
+            current_value = data_array[i]
+            
+            window_mean = np.mean(window_data)
+            window_std = np.std(window_data)
+            
+            if window_std == 0:
+                continue
+            
+            # Calculate Z-score relative to rolling window
+            z_score = abs(current_value - window_mean) / window_std
+            
+            if z_score > threshold_multiplier:
+                anomaly_indices.append(i)
+        
+        return anomaly_indices
+    
+    def _calculate_skewness(self, data: np.ndarray) -> float:
+        """Calculate skewness of the data"""
+        if len(data) < 3:
+            return 0.0
+        
+        mean_val = np.mean(data)
+        std_val = np.std(data)
+        
+        if std_val == 0:
+            return 0.0
+        
+        # Pearson's skewness coefficient
+        skewness = np.mean(((data - mean_val) / std_val) ** 3)
+        return skewness
     
     def detect_z_score_anomalies(self, data: List[float], threshold: Optional[float] = None) -> List[int]:
         """Detect anomalies using Z-score method"""
