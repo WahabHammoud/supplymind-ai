@@ -9,6 +9,7 @@ import {
   CheckCircleIcon,
   ArrowPathIcon,
   ArrowDownTrayIcon,
+  BellIcon,
 } from '@heroicons/react/24/outline';
 import AnomalyCard from '../components/AnomalyCard';
 import AnomalyDetailsModal from '../components/AnomalyDetailsModal';
@@ -70,10 +71,37 @@ const AnomalyDashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('anomalies');
   const [selectedAnomaly, setSelectedAnomaly] = useState<Anomaly | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [showNotifications, setShowNotifications] = useState(false);
 
   useEffect(() => {
     fetchAnomalyData();
+    fetchNotifications();
   }, []);
+
+  const fetchNotifications = async () => {
+    try {
+      const response = await fetch('/api/risk-analytics/notifications/unread/');
+      if (response.ok) {
+        const data = await response.json();
+        setNotifications(data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch notifications:', err);
+    }
+  };
+
+  const markNotificationAsRead = async (notificationId: string) => {
+    try {
+      await fetch(`/api/risk-analytics/notifications/${notificationId}/mark_read/`, {
+        method: 'POST'
+      });
+      // Remove from local state
+      setNotifications(prev => prev.filter(n => n.id !== notificationId));
+    } catch (err) {
+      console.error('Failed to mark notification as read:', err);
+    }
+  };
 
   const normalizeValue = (value: string | undefined | null): string =>
     String(value || '')
@@ -89,12 +117,12 @@ const AnomalyDashboard: React.FC = () => {
   const fetchAnomalyData = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/ai/anomalies/');
-      
+      const response = await fetch('/api/risk-analytics/anomalies/dashboard/');
+
       if (!response.ok) {
         throw new Error(`Failed to fetch anomaly data: ${response.status} ${response.statusText}`);
       }
-      
+
       const data = await response.json();
       setAnomalyData(data);
     } catch (err) {
@@ -185,6 +213,57 @@ const AnomalyDashboard: React.FC = () => {
           <p className="text-gray-600">Monitor and analyze supply chain anomalies</p>
         </div>
         <div className="flex space-x-2">
+          {/* Notification Bell */}
+          <div className="relative">
+            <button
+              onClick={() => setShowNotifications(!showNotifications)}
+              className="p-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 relative"
+            >
+              <BellIcon className="h-5 w-5" />
+              {notifications.length > 0 && (
+                <span className="absolute -top-1 -right-1 h-4 w-4 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">
+                  {notifications.length}
+                </span>
+              )}
+            </button>
+
+            {/* Notification Dropdown */}
+            {showNotifications && (
+              <div className="absolute right-0 mt-2 w-80 bg-white rounded-md shadow-lg border border-gray-200 z-50">
+                <div className="py-1">
+                  <div className="px-4 py-2 border-b border-gray-200">
+                    <h3 className="text-sm font-medium text-gray-900">Notifications</h3>
+                  </div>
+                  {notifications.length === 0 ? (
+                    <div className="px-4 py-3 text-sm text-gray-500">
+                      No new notifications
+                    </div>
+                  ) : (
+                    notifications.slice(0, 5).map((notification: any) => (
+                      <div key={notification.id} className="px-4 py-3 border-b border-gray-100 last:border-b-0">
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <h4 className="text-sm font-medium text-gray-900">{notification.title}</h4>
+                            <p className="text-xs text-gray-600 mt-1">{notification.message}</p>
+                            <p className="text-xs text-gray-400 mt-1">
+                              {new Date(notification.created_at).toLocaleString()}
+                            </p>
+                          </div>
+                          <button
+                            onClick={() => markNotificationAsRead(notification.id)}
+                            className="ml-2 text-gray-400 hover:text-gray-600"
+                          >
+                            <CheckCircleIcon className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
           <button 
             className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
             onClick={fetchAnomalyData}

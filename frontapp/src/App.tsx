@@ -14,6 +14,8 @@ import SalesOrders from './pages/Orders/SalesOrders';
 import Copilot from './pages/Copilot';
 import EnhancedCopilot from './pages/EnhancedCopilot';
 import AnomalyDashboard from './pages/AnomalyDashboard';
+import AnalyticsDashboard from './pages/AnalyticsDashboard';
+import AIDashboard from './pages/AIDashboard';
 
 function App() {
   return (
@@ -23,6 +25,8 @@ function App() {
           <Route path="/" element={<Layout />}>
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<Dashboard />} />
+            <Route path="analytics" element={<AnalyticsDashboard />} />
+            <Route path="ai-dashboard" element={<AIDashboard />} />
             <Route path="copilot" element={<EnhancedCopilot />} />
             <Route path="copilot/basic" element={<Copilot />} />
             <Route path="anomalies" element={<AnomalyDashboard />} />

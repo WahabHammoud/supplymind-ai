@@ -7,13 +7,14 @@ from .views import (
     RiskEventViewSet,
     RiskMitigationViewSet,
     SupplierKPIViewSet,
+    NotificationViewSet,
 )
 
 router = SimpleRouter()
 router.register(r"risk-events", RiskEventViewSet, basename="riskevent")
 router.register(r"supplier-kpis", SupplierKPIViewSet, basename="supplierkpi")
 router.register(r"anomalies", AnomalyDetectionViewSet, basename="anomaly")
-router.register(r"mitigations", RiskMitigationViewSet, basename="riskmitigation")
+router.register(r"notifications", NotificationViewSet, basename="notification")
 
 urlpatterns = [
     path("", include(router.urls)),

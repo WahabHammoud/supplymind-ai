@@ -2,7 +2,7 @@ import api from './api';
 
 export const dashboardService = {
   getDashboardData: async (): Promise<any> => {
-    const response = await api.get('/core/dashboard/');
+    const response = await api.get('/ai/dashboard/');
     return response.data;
   },
 

@@ -20,7 +20,12 @@ from . import views
 from . import import_views
 from . import automation_views
 # Import AI Copilot views
-from ai_copilot.views_simple import SimpleCopilotView, SimpleCopilotExportView, SimpleCopilotHealthView
+from ai_copilot.views_simple import (
+    SimpleCopilotView, SimpleCopilotHealthView,
+    OllamaStatusView, AnalyticsDashboardView, AIDashboardView, ChartDataView, AIInsightsView,
+    DashboardView
+)
+# from ai_copilot.views import SimpleCopilotExportView
 
 urlpatterns = [
     path('api/', views.api_root, name='api_root'),
@@ -37,9 +42,15 @@ urlpatterns = [
         path('forecasts/', views.demand_forecasts, name='demand_forecasts'),
         path('risks/', views.risk_assessment, name='risk_assessment'),
         path('copilot/sessions/', SimpleCopilotView.as_view(), name='copilot_sessions'),
-        path('copilot/export/', SimpleCopilotExportView.as_view(), name='copilot_export'),
+        # path('copilot/export/', SimpleCopilotExportView.as_view(), name='copilot_export'),
         path('copilot/health/', SimpleCopilotHealthView.as_view(), name='copilot_health'),
         path('copilot/chat/', SimpleCopilotView.as_view(), name='copilot_chat_enhanced'),
+        path('copilot/ollama-status/', OllamaStatusView.as_view(), name='ollama_status'),
+        path('analytics/dashboard/', AnalyticsDashboardView.as_view(), name='analytics_dashboard'),
+        path('analytics/charts/', ChartDataView.as_view(), name='chart_data'),
+        path('ai/insights/', AIInsightsView.as_view(), name='ai_insights'),
+        path('ai-dashboard/data/', AIDashboardView.as_view(), name='ai_dashboard_data'),
+        path('dashboard/', DashboardView.as_view(), name='main_dashboard'),
         # path('copilot/', views.copilot_chat, name='copilot_chat'),  # Temporarily disabled
         path('anomalies/', views.anomaly_detection, name='anomaly_detection'),
         path('anomalies/detect/', views.detect_custom_anomalies, name='detect_custom_anomalies'),

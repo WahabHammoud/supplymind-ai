@@ -424,6 +424,19 @@ class AnomalyDetectionViewSet(BaseMongoViewSet):
         ]
         return Response(docs)
 
+    @action(detail=False, methods=["get"], url_path=r"dashboard")
+    def dashboard(self, request):
+        """Get anomaly dashboard data"""
+        from ai_services.anomaly_data_manager import anomaly_data_manager
+
+        # Initialize collections if needed
+        anomaly_data_manager.initialize_collections()
+
+        # Get comprehensive anomaly data
+        dashboard_data = anomaly_data_manager.get_anomaly_data()
+
+        return Response(dashboard_data)
+
 
 @extend_schema_view(
     list=extend_schema(tags=['Risk Analytics']),
@@ -603,16 +616,41 @@ class AnalyticsViewSet(viewsets.ViewSet):
         last_30 = now - timedelta(days=30)
         recent_kpis = [k for k in kpi_docs if (_parse_dt(k.get("period_end")) and _parse_dt(k.get("period_end")) >= last_30)]
 
-        return Response(
-            {
-                "total_risk_events": total_risk,
-                "high_severity_events": high_sev,
-                "critical_anomalies": critical_anom,
-                "active_mitigations": active_mit,
-                "avg_risk_score": avg_risk,
-                "risk_trend": "up" if high_sev > (total_risk * 0.2) else "stable",
-                "top_risk_suppliers": top_suppliers,
-                "recent_events": recent_events,
-                "kpi_summary": {"count": len(recent_kpis)},
-            }
+class NotificationViewSet(BaseMongoViewSet):
+    collection_name = "anomaly_notifications"
+    serializer_class = RiskEventSerializer  # Using existing serializer for now
+    search_fields = ["type", "severity", "entity_type", "entity_id"]
+
+    @action(detail=False, methods=["get"])
+    def unread(self, request):
+        """Get unread notifications"""
+        collection = self._collection()
+        if collection is None:
+            return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        docs = [_doc(d) for d in collection.find({"read": False}).sort("created_at", -1)]
+        return Response(docs)
+
+    @action(detail=True, methods=["post"])
+    def mark_read(self, request, pk=None):
+        """Mark notification as read"""
+        collection = self._collection()
+        if collection is None:
+            return Response({"detail": "MongoDB not configured"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        if not pk:
+            return Response({"detail": "Invalid id"}, status=status.HTTP_400_BAD_REQUEST)
+
+        from bson import ObjectId
+        try:
+            oid = ObjectId(pk)
+        except:
+            return Response({"detail": "Invalid id format"}, status=status.HTTP_400_BAD_REQUEST)
+
+        result = collection.update_one(
+            {"_id": oid},
+            {"$set": {"read": True, "updated_at": _now()}}
         )
+
+        if result.modified_count == 0:
+            return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        return Response({"status": "marked as read"})

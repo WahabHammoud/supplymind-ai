@@ -8,6 +8,8 @@ import {
   ChatBubbleLeftRightIcon,
   Bars3Icon,
   XMarkIcon,
+  ChartBarIcon,
+  CpuChipIcon,
 } from '@heroicons/react/24/outline';
 
 const Layout: React.FC = () => {
@@ -17,6 +19,8 @@ const Layout: React.FC = () => {
   const navigation = [
     { name: 'Dashboard', href: '/dashboard', icon: HomeIcon },
     { name: 'AI Copilot', href: '/copilot', icon: ChatBubbleLeftRightIcon },
+    { name: 'AI Dashboard', href: '/ai-dashboard', icon: CpuChipIcon },
+    { name: 'Analytics', href: '/analytics', icon: ChartBarIcon },
     { name: 'Inventory', href: '/inventory', icon: CubeIcon },
     { name: 'Risk Analytics', href: '/risk', icon: ExclamationTriangleIcon },
     { name: 'Anomaly Detection', href: '/anomalies', icon: ExclamationTriangleIcon },

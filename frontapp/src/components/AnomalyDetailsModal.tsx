@@ -264,6 +264,24 @@ const AnomalyDetailsModal: React.FC<AnomalyDetailsModalProps> = ({
               Close
             </button>
             <button
+              onClick={() => {
+                if (anomaly) {
+                  const exportData = {
+                    anomaly: anomaly,
+                    exported_at: new Date().toISOString(),
+                    export_format: 'json'
+                  };
+                  const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.download = `anomaly-${anomaly.id}-${new Date().toISOString().split('T')[0]}.json`;
+                  document.body.appendChild(link);
+                  link.click();
+                  document.body.removeChild(link);
+                  URL.revokeObjectURL(url);
+                }
+              }}
               className="flex-1 px-4 py-2 border border-transparent rounded-md text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
             >
               Export Details

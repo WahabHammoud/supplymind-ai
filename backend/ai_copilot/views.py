@@ -522,20 +522,20 @@ class SimpleCopilotExportView(APIView):
 
 class SimpleCopilotHealthView(APIView):
     """Health check for simple copilot service"""
-    
+
     permission_classes = [AllowAny]
-    
+
     def get(self, request):
         """Check copilot service health"""
         try:
             # Test AI Copilot import
             from ai_services.ai_copilot import SupplyChainAICopilot
-            
+
             # Test database connection
             from api.mongo import get_db
             db = get_db()
             db_healthy = db is not None
-            
+
             # Test AI service
             ai_service_healthy = True
             try:
@@ -545,7 +545,7 @@ class SimpleCopilotHealthView(APIView):
                 ai_service_healthy = bool(test_response)
             except:
                 ai_service_healthy = False
-            
+
             return Response({
                 'status': 'healthy' if db_healthy and ai_service_healthy else 'degraded',
                 'services': {
@@ -557,11 +557,10 @@ class SimpleCopilotHealthView(APIView):
                 'timestamp': datetime.now().isoformat(),
                 'version': '2.0.0'
             })
-            
+
         except Exception as e:
             return Response({
                 'status': 'error',
                 'message': str(e),
                 'timestamp': datetime.now().isoformat()
             }, status=500)
-"""

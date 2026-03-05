@@ -52,6 +52,7 @@ LOCAL_APPS = [
     'risk_management',
     'copilot',
     'shared',
+    'analytics_dashboard',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS

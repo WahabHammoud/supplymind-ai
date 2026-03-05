@@ -33,31 +33,57 @@ const Dashboard: React.FC = () => {
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
-        const [products, suppliers, warehouses, lowStock, risks, purchaseOrderAnalytics] = await Promise.all([
-          inventoryService.getProducts(),
-          inventoryService.getSuppliers(), 
-          inventoryService.getWarehouses(),
-          inventoryService.getLowStockItems(),
-          riskService.getRiskEvents(),
-          orderService.getPurchaseOrderAnalytics(),
-        ]);
+        // Use the new MongoDB-based dashboard API instead of individual service calls
+        const dashboardService = await import('../services/dashboardService');
+        const dashboardData = await dashboardService.dashboardService.getDashboardData();
 
-        // Handle paginated responses
-        const productsArray = Array.isArray(products) ? products : products.results || [];
-        const suppliersArray = Array.isArray(suppliers) ? suppliers : suppliers.results || [];
-        const warehousesArray = Array.isArray(warehouses) ? warehouses : warehouses.results || [];
-        const risksArray = Array.isArray(risks) ? risks : risks.results || [];
+        if (dashboardData.success && dashboardData.data) {
+          const data = dashboardData.data;
+          setStats({
+            totalProducts: data.total_products || 0,
+            totalSuppliers: data.total_suppliers || 0,
+            totalWarehouses: data.total_warehouses || 0,
+            lowStockItems: data.low_stock_items || 0,
+            activeRisks: data.active_risks || 0,
+            pendingOrders: data.pending_orders || 0,
+          });
+        } else {
+          // Fallback to individual API calls if dashboard API fails
+          const [products, suppliers, warehouses, lowStock, risks, purchaseOrderAnalytics] = await Promise.all([
+            inventoryService.getProducts(),
+            inventoryService.getSuppliers(),
+            inventoryService.getWarehouses(),
+            inventoryService.getLowStockItems(),
+            riskService.getRiskEvents(),
+            orderService.getPurchaseOrderAnalytics(),
+          ]);
 
-        setStats({
-          totalProducts: productsArray.length,
-          totalSuppliers: suppliersArray.length,
-          totalWarehouses: warehousesArray.length,
-          lowStockItems: lowStock.length,
-          activeRisks: risksArray.filter(r => r.status === 'OPEN' || r.status === 'INVESTIGATING').length,
-          pendingOrders: purchaseOrderAnalytics?.pending_orders || 0,
-        });
+          // Handle paginated responses
+          const productsArray = Array.isArray(products) ? products : products.results || [];
+          const suppliersArray = Array.isArray(suppliers) ? suppliers : suppliers.results || [];
+          const warehousesArray = Array.isArray(warehouses) ? warehouses : warehouses.results || [];
+          const risksArray = Array.isArray(risks) ? risks : risks.results || [];
+
+          setStats({
+            totalProducts: productsArray.length,
+            totalSuppliers: suppliersArray.length,
+            totalWarehouses: warehousesArray.length,
+            lowStockItems: lowStock.length,
+            activeRisks: risksArray.filter(r => r.status === 'OPEN' || r.status === 'INVESTIGATING').length,
+            pendingOrders: purchaseOrderAnalytics?.pending_orders || 0,
+          });
+        }
       } catch (error) {
         console.error('Error fetching dashboard data:', error);
+        // Set default values if all APIs fail
+        setStats({
+          totalProducts: 0,
+          totalSuppliers: 0,
+          totalWarehouses: 0,
+          lowStockItems: 0,
+          activeRisks: 0,
+          pendingOrders: 0,
+        });
       } finally {
         setLoading(false);
       }

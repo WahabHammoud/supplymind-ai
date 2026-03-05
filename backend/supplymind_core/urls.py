@@ -59,7 +59,10 @@ def api_root(request):
             'forecasting': '/api/forecasting/',
             'risk_management': '/api/risk/',
             'copilot': '/api/copilot/',
-            'shared': '/api/shared/'
+            'shared': '/api/shared/',
+            'analytics': '/api/analytics/',
+            'ai_dashboard': '/api/ai-dashboard/',
+            'real_time': '/api/real-time/'
         }
     })
 
@@ -91,6 +94,9 @@ urlpatterns = [
     path('api/risk/', include('risk_management.urls')),
     path('api/copilot/', include('copilot.urls')),
     path('api/shared/', include('shared.urls')),
+    
+    # Analytics and Dashboard endpoints
+    path('api/', include('analytics_dashboard.urls')),
     
     # Monitoring endpoints
     path('metrics/', include('django_prometheus.urls')),
