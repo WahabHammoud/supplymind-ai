@@ -1,4 +1,4 @@
-# SupplyMind AI
+# SupplyChain AI
 
 AI-powered supply chain platform for inventory operations, order lifecycle management, risk analytics, anomaly detection, and copilot assistance.
 
